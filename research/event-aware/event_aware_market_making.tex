@@ -37,7 +37,11 @@ The control problem reduces to two coupled Hamilton--Jacobi--Bellman
 partial integro-differential equations, corresponding to the anticipated event
 being pending or completed. We give the event operator, terminal conditions,
 a qualified spread-widening result, and a reproducible Monte Carlo comparison
-with a constrained diffusion benchmark. The numerical experiment measures
+with a constrained diffusion benchmark. For two-point news kernels we derive
+an exact finite-candidate Lambert $W$ quote optimizer, and for the
+constant-scale logistic diffusion we obtain an explicit Gaussian-mixture
+propagator and convergent mild integral representation of the bounded
+Bellman system. The numerical experiment measures
 performance under synthetic news and execution assumptions.
 \end{abstract}
 
@@ -357,6 +361,291 @@ operator would affect continuation values but omit this direct pickoff channel.
 The instantaneous risk charge $-\gamma q^2c_s$ is control-independent at a
 fixed state; its effect on current quotes acts through future inventory values.
 
+\section{Analytical reduction of the event-aware Bellman system}
+\label{sec:analytical}
+The two-point kernels and exponential ordinary-fill intensities admit an exact
+finite-candidate reduction of the quote Hamiltonian. For the constant-scale
+logistic diffusion used in Section~\ref{sec:mc}, the probability transition
+semigroup is also explicit. Together these results yield a nonlinear integral
+representation of the Bellman solution, without a continuous quote search or
+a finite-difference approximation of the diffusion. They do not imply an
+elementary closed form for the full value function.
+
+\subsection{Exact one-sided optimization}
+Write $\epsilon=+1$ for a bid fill and $\epsilon=-1$ for an ask fill.
+At a fixed state $(t,p,q,s)$ define
+\begin{equation}
+ d_\epsilon=
+ \frac{V_s(t,p,q+\epsilon\Delta)-V_s(t,p,q)}{\Delta}.
+\end{equation}
+Index news by $j\in\{u,\mathrm{sch}\}$, with intensities
+$\ell_u=\lambda_u(t,p)$ and $\ell_{\mathrm{sch}}=(1-s)h(t)$,
+destination regimes $s_u=s$, $s_{\mathrm{sch}}=1$, and
+$\rho_{\mathrm{sch}}=\rho_s$. The adverse destination, adverse jump magnitude,
+and adverse arrival rate on each side are
+\begin{align}
+ p'_{j,+}&=(1-\rho_j)p,
+ &z_{j,+}&=\rho_j p,
+ &r_{j,+}&=\ell_j(1-p),\\
+ p'_{j,-}&=p+\rho_j(1-p),
+ &z_{j,-}&=\rho_j(1-p),
+ &r_{j,-}&=\ell_j p.
+\end{align}
+For an active side define the incremental stale-fill continuation value
+per contract by
+\begin{equation}
+ g_{j,\epsilon}=
+ \frac{V_{s_j}(t,p'_{j,\epsilon},q+\epsilon\Delta)
+       -V_{s_j}(t,p'_{j,\epsilon},q)}{\Delta}.
+\end{equation}
+In particular, the anticipated-event increment uses $V_1$, not $V_0$.
+
+Let $\bar\delta_+=\min(D,p)$ and $\bar\delta_-=\min(D,1-p)$,
+with $D=1$ when no displacement cap is imposed. The one-sided
+Hamiltonian per contract is
+\begin{equation}
+ H_\epsilon(\delta)=
+ Ae^{-k\delta}(\delta+d_\epsilon)
+ +\sum_j r_{j,\epsilon}\1_{\{\delta<z_{j,\epsilon}\}}
+       (\delta-z_{j,\epsilon}+g_{j,\epsilon}).
+ \label{eq:analytic-side}
+\end{equation}
+Indeed, subtract the news continuation with unchanged inventory and
+divide the remaining ordinary-fill and incremental stale-fill terms
+by $\Delta$. A downward move executes the bid only if $\delta<z_{j,+}$,
+with per-contract markout $\delta-z_{j,+}$; upward moves similarly
+affect only the ask. Under the rectangular straddling constraints,
+the two sides therefore separate exactly. A disabled inventory-boundary
+side contributes zero and its increments need not be defined.
+
+Define the quote-independent probability-jump operator
+\begin{equation}
+ (\mathcal J_j W)(t,p,q)=\int W(t,p',q)K_j(\dd p'\mid p).
+\end{equation}
+Here $K_{\mathrm{sch}}=K_s$. The Bellman equations are equivalently
+\begin{align}
+ 0={}&\partial_t V_s+\tfrac12\sigma^2\partial_{pp}V_s
+       -\gamma q^2 c_s(t,p)\notag\\
+ &+\sum_{j:\,\ell_j>0}\ell_j(\mathcal J_j V_{s_j}-V_s)
+ +\Delta\sum_{\epsilon\ {\rm active}}
+       \sup_{0\le\delta\le\bar\delta_\epsilon}H_\epsilon(\delta).
+ \label{eq:analytic-hjb}
+\end{align}
+The terminal conditions are unchanged. Both stale-fill markouts and
+their inventory effects are retained.
+
+\begin{proposition}[Finite-candidate Lambert $W$ reduction]
+\label{prop:lambert}
+Partition the admissible interval at the distinct crossing thresholds
+$z_{j,\epsilon}$ lying in it. In the interior of any nonempty partition
+interval, the set $J=\{j:\delta<z_{j,\epsilon}\}$ is constant.
+Write $R=\sum_{j\in J}r_{j,\epsilon}$. The only possible strict interior
+maximizer is
+\begin{equation}
+ \boxed{
+ \delta_{\rm int}=
+ \frac{1-W_0(-\frac{R}{A}e^{1-kd_\epsilon})}{k}-d_\epsilon,
+ }
+ \label{eq:lambert-quote}
+\end{equation}
+where $W_0$ is the principal real Lambert branch, defined by
+$W(x)e^{W(x)}=x$. For $R>0$ retain this candidate only when
+$(R/A)e^{1-kd_\epsilon}<1/e$ and $\delta_{\rm int}$ lies strictly inside
+the interval. For $R=0$ the candidate reduces to $1/k-d_\epsilon$.
+The global supremum is the largest of the retained interior values,
+the actual admissible partition-endpoint values, and the one-sided
+limits from nonempty partition intervals.
+\end{proposition}
+\begin{proof}
+On each smooth interval \eqref{eq:analytic-side} is
+$Ae^{-k\delta}(\delta+d_\epsilon)+R\delta+B$, where
+$B=\sum_{j\in J}r_{j,\epsilon}(g_{j,\epsilon}-z_{j,\epsilon})$.
+Differentiation gives
+\begin{align}
+ H_\epsilon'(\delta)&=Ae^{-k\delta}[1-k(\delta+d_\epsilon)]+R,\\
+ H_\epsilon''(\delta)&=kAe^{-k\delta}[k(\delta+d_\epsilon)-2].
+\end{align}
+Set $y=k(\delta+d_\epsilon)-1$. Stationarity becomes
+$ye^{-y}=(R/A)e^{1-kd_\epsilon}$.
+When the right-hand side lies strictly between zero and $1/e$,
+the two real roots are $y=-W_0(\cdot)\in(0,1)$ and
+$y=-W_{-1}(\cdot)>1$, using the negative argument in
+\eqref{eq:lambert-quote}. The former has negative second derivative
+and the latter positive second derivative. At the double root $y=1$,
+the first derivative is nonnegative on both sides, so there is no
+interior maximum. Above $1/e$ no real stationary point exists.
+For $R=0$ there is a unique stationary point, a maximum.
+Taking the supremum over the smooth intervals and separately
+evaluating their actual endpoints proves the claim.
+\end{proof}
+
+There are at most two distinct crossing thresholds and three smooth
+intervals per side. At equality no stale fill occurs; the actual
+value at a threshold can differ from its left limit by the removal
+of the corresponding sum of $r_{j,\epsilon}g_{j,\epsilon}$.
+If an excluded one-sided limit strictly dominates all attained candidates,
+the continuous-control supremum is not attained, but can be approached
+by admissible quotes. A finite tick grid ensures attainment. On such a
+grid the first and last ticks in each smooth interval, the ticks
+bracketing any interior maximum, and admissible threshold ticks
+suffice for the exact discrete maximum. Thus an exhaustive tick search
+is unnecessary for this kernel.
+
+For a fixed crossing interval, expansion about $R=0$ yields
+\begin{equation}
+ \delta_{\rm int}=\frac1k-d_\epsilon+
+       \frac{R}{Ak}e^{1-kd_\epsilon}+O(R^2),
+ \label{eq:analytic-premium}
+\end{equation}
+holding $A,k,d_\epsilon$ fixed and provided the branch remains interior.
+The first two terms are the ordinary-flow optimum and inventory
+adjustment; the third is a local stale-execution premium. This is not
+a global comparative-statics result: the active interval can change,
+continuation increments can depend on the hazard, and caps can bind.
+In the myopic case $d_\epsilon=g_{j,\epsilon}=0$, a global maximizer
+can switch between an interior branch and a crossing threshold as
+hazard increases. This gives a mechanism for abrupt spread widening
+and the protection plateau in Section~\ref{sec:mc}, without asserting
+an inventory-independent switching hazard.
+
+\subsection{Explicit diffusion propagator}
+\label{sec:analytic-diffusion}
+Consider the constant-scale logistic diffusion used in the experiment,
+$\sigma(p)=\alpha p(1-p)$, $\alpha>0$. For $0<p<1$ put
+$x=\log(p/(1-p))$ and $\pi(x)=(1+e^{-x})^{-1}$. It\^o's formula gives
+\begin{equation}
+ \dd x_t=\alpha\,\dd W_t+
+       \frac{\alpha^2}{2}\tanh(x_t/2)\,\dd t.
+\end{equation}
+The positive function $\phi(x)=\cosh(x/2)$ satisfies
+$\frac{\alpha^2}{2}\phi''=(\alpha^2/8)\phi$ and
+$\alpha^2\phi'/\phi=(\alpha^2/2)\tanh(x/2)$.
+Consequently the log-odds generator is the Doob transform
+\begin{equation}
+ \mathcal L_x f=\phi^{-1}
+ \left(\tfrac{\alpha^2}{2}\partial_{xx}
+       -\tfrac{\alpha^2}{8}\right)(\phi f).
+\end{equation}
+For elapsed time $\theta>0$, the transition density is
+\begin{equation}
+ K_\theta(x,y)=
+ \frac{\cosh(y/2)}{\cosh(x/2)}
+ \frac{e^{-\alpha^2\theta/8}}{\sqrt{2\pi\alpha^2\theta}}
+ e^{-(y-x)^2/(2\alpha^2\theta)}.
+ \label{eq:analytic-density}
+\end{equation}
+Completing the square gives the equivalent Gaussian mixture
+\begin{align}
+ K_\theta(x,y)={}&p\,\varphi_{\alpha^2\theta}
+       (y-x-\alpha^2\theta/2)\notag\\
+ &+(1-p)\,\varphi_{\alpha^2\theta}
+       (y-x+\alpha^2\theta/2),
+ \label{eq:analytic-mixture}
+\end{align}
+where $\varphi_v$ denotes the centered normal density of variance $v$.
+The mixture directly verifies normalization and positivity. The
+diffusion-only semigroup is thus
+\begin{equation}
+ (P_\theta f)(p,q)=
+ \int_{\mathbb R}K_\theta(x,y)f(\pi(y),q)\,\dd y.
+ \label{eq:analytic-semigroup}
+\end{equation}
+At $p=0,1$ the probability is absorbing, so $P_\theta f=f$ there.
+Other Bellman terms can still change inventory at those endpoints.
+Take $P_0$ to be the identity. News transitions remain in the nonlocal
+operator, not in this Gaussian diffusion kernel.
+
+\subsection{Mild solution and convergent integral iteration}
+\label{sec:analytic-mild}
+Assume a finite inventory grid with disabled outward sides, bounded
+measurable intensities and a bounded hazard on $[0,T]$, together
+with the two-point kernels and rectangular quote constraints above.
+Let $\mathbf V=(V_0,V_1)$, $\mathbf G$ be its terminal pair from
+\eqref{eq:terminal}, and write $\mathcal N_s(t,\mathbf V)$ for all
+terms of \eqref{eq:analytic-hjb} except the time derivative and
+diffusion. The variation-of-constants formula is
+\begin{equation}
+ \boxed{
+ \mathbf V(t)=P_{T-t}\mathbf G+
+ \int_t^T P_{u-t}\mathcal N(u,\mathbf V(u))\,\dd u.
+ }
+ \label{eq:analytic-mild}
+\end{equation}
+The semigroup acts componentwise on regimes. This formula holds for
+bounded sufficiently regular classical solutions and defines the bounded
+mild solution when threshold discontinuities preclude such regularity.
+Integrals can be understood pointwise for bounded measurable functions.
+The post-event equation remains autonomous.
+
+\begin{proposition}[Convergent mild iteration]
+\label{prop:analytic-mild}
+Under the preceding assumptions, \eqref{eq:analytic-mild} has a unique
+bounded measurable mild solution. Start with
+$\mathbf V^{(0)}(t)=P_{T-t}\mathbf G$ and iterate
+\begin{equation}
+ \mathbf V^{(n+1)}(t)=\mathbf V^{(0)}(t)+
+ \int_t^T P_{u-t}\mathcal N(u,\mathbf V^{(n)}(u))\,\dd u.
+ \label{eq:analytic-picard}
+\end{equation}
+With the supremum norm over probability, inventory, and regime, let
+\begin{equation}
+ L=4A+2\|\lambda_u\|_\infty+2\|h\|_\infty,\qquad
+ M=\sup_{t\in[0,T]}
+ \|\mathcal N(t,\mathbf V^{(0)}(t))\|_\infty.
+\end{equation}
+Then
+\begin{align}
+ \|\mathbf V^{(n)}(t)-\mathbf V^{(n-1)}(t)\|_\infty
+ &\le \frac{ML^{n-1}(T-t)^n}{n!},\qquad n\ge1,\\
+ \|\mathbf V(t)-\mathbf V^{(n)}(t)\|_\infty
+ &\le \frac ML\sum_{m=n+1}^\infty\frac{[L(T-t)]^m}{m!}.
+ \label{eq:analytic-error}
+\end{align}
+\end{proposition}
+\begin{proof}
+Use the original unsplit Bellman operator to estimate the Lipschitz
+constant. For any admissible quote pair each continuation difference
+changes by at most $2\|\mathbf V-\widetilde{\mathbf V}\|_\infty$.
+Ordinary-fill rates sum to at most $2A$ and the news rates are bounded
+by $\|\lambda_u\|_\infty$ and $\|h\|_\infty$. Cash markouts and
+risk charges are independent of the continuation value. Taking a
+supremum preserves the bound by $|\sup f-\sup g|\le\sup|f-g|$.
+Thus $\mathcal N$ is globally $L$-Lipschitz. Measurability follows
+from the finite-candidate formula, including the separate one-sided
+limits. Also $M<\infty$ by bounded rates, rewards, penalties, and
+inventory. Positivity and normalization make $P_\theta$ a contraction,
+so
+\begin{equation}
+ \|\mathbf V^{(n+1)}(t)-\mathbf V^{(n)}(t)\|_\infty
+ \le L\int_t^T
+      \|\mathbf V^{(n)}(u)-\mathbf V^{(n-1)}(u)\|_\infty\,\dd u.
+\end{equation}
+The first difference is bounded by $M(T-t)$. Induction gives the
+factorial bound; summing its tail yields uniform convergence and
+\eqref{eq:analytic-error}. The Lipschitz bound permits passage to
+the limit in the integral. Applying the same integral inequality
+repeatedly to two bounded solutions proves uniqueness.
+\end{proof}
+
+This is an exact convergent integral representation of the bounded
+mild Bellman solution, not a finite closed-form value function.
+Identification with the continuous-control value requires a
+verification argument under the appropriate dynamic-programming
+and admissibility hypotheses; neither classical regularity nor
+attainment of a continuous optimal feedback is asserted here.
+The unbounded inventory lattice, singular hazards and deterministic
+event atoms are outside the supremum-norm argument. For an exactly
+timed event, the evolution can instead be used on either side of
+the event with the separate interface condition below.
+
+The representation suggests an alternative numerical method using
+Gaussian quadrature for $P_\theta$, exact two-point news expectations,
+and finite-candidate Hamiltonian evaluation. Short time slabs can
+reduce the conservative iteration-error bound. Quadrature and
+discretization errors still require independent control. The
+reported numerical experiments use the original grid recursion,
+not this proposed semi-analytical implementation.
+
 \section{Economic implications and their limits}
 \subsection{A myopic spread-widening result}
 To isolate stale-ask risk, omit inventory continuation values, unscheduled
@@ -511,6 +800,9 @@ For $K_\rho$, each event expectation requires only the two destinations
 $p^+$ and $p^-$. Evaluate candidate quotes jointly with the event terms;
 include strict-crossing thresholds in the action search and document equality
 handling. A finite tick/action grid also makes policy attainment explicit.
+Section~\ref{sec:analytical} gives an alternative exact finite-candidate
+optimizer for two-point kernels and an explicit diffusion propagator;
+these reductions are not used in the reported grid experiments.
 
 Choose a time-stepping method that remains stable as the hazard increases;
 implicit treatment or sufficiently small adaptive steps are natural options.
