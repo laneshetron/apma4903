@@ -1,8 +1,9 @@
-// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab]
+// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol]
 // Modes: scan/tick (Euler), mild-tick/mild-continuous (Duhamel).
 // Standalone implementation. No dependencies.
-function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4}={}){
+function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10}={}){
  if(!Number.isInteger(n)||n<3||n%2!==1||!Number.isInteger(nt)||nt<1||!Number.isInteger(slab)||slab<1||!(step>0)||Math.abs(.3/step-Math.round(.3/step))>1e-9||!["scan","tick","mild-tick","mild-continuous"].includes(mode))throw Error("Use odd np >=3, positive integer nt/slab, action step dividing .30, and a supported mode");
+ if(!["picard","causal","anderson"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
  const A=12,k=20,D=.3,alpha=.6,gamma=.3,gammaT=.02,lambda=.3,rhos=[.15,.5],mass=Math.log(10),Q=11,S=2*n*Q,dp=1/(n-1),dt=1/nt;
  const p=Array.from({length:n},(_,i)=>i*dp),idx=(s,i,q)=>(s*n+i)*Q+q,vars=p.map(x=>(alpha*x*(1-x))**2);
  const times=[0,.5,.6,.65,.7,.9],snap=[],start=Date.now();
@@ -59,7 +60,9 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4}={}){
   return [best,quote,limit];
  }
  const how=mode.endsWith("continuous")?"continuous":mode.endsWith("tick")?"tick":"scan";
+ let generatorCalls=0;
  function generator(V,t,diff=false,quotes=null,limits=null){
+  generatorCalls++;
   let out=new Float64Array(S),h=hazard(t);
   for(let s=0;s<2;s++)for(let i=0;i<n;i++){
    const x=p[i],hs=s===0?h:0,variance=vars[i]+(lambda*rhos[0]**2+hs*rhos[1]**2)*x*(1-x);
@@ -102,14 +105,16 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4}={}){
   const quotes=new Float64Array(S*2),limits=new Uint8Array(S*2);generator(V,t,false,quotes,limits);
   let i=n>>1;snap.push({t,value:V[idx(0,i,5)],quotes:[3,5,7].map(q=>[quotes[2*idx(0,i,q)],quotes[2*idx(0,i,q)+1]]),...(how==='continuous'?{limitingQuotes:[3,5,7].map(q=>[!!limits[2*idx(0,i,q)],!!limits[2*idx(0,i,q)+1]])}:{})});
  }
- let V=terminal.slice(),iterations=0,maxIterationDifference=0;
+ let V=terminal.slice(),iterations=0,maxIterationDifference=0,maxResidual=0,maxNodeIterations=0; const slabStats=[];
  if(!mode.startsWith("mild")){
   if(dt*(Math.max(...vars)/(dp*dp)+lambda+hazard(.65)+2*A)>=1)throw Error("Euler CFL violation");
   for(let i=nt-1;i>=0;i--){let G=generator(V,i*dt,true);for(let j=0;j<S;j++)V[j]+=dt*G[j];capture(V,i*dt);}
  }else{
   if(nt%slab!==0)throw Error("nt not divisible by slab");const mats=Array.from({length:slab+1},(_,j)=>propagator(j*dt));
   for(let end=nt;end>0;end-=slab){
+   const callStart=generatorCalls,iterStart=iterations;
    const initial=[V],first=generator(V,end*dt);let cur=[V],Ns=[first];
+   if(iteration==="picard"){
    for(let j=1;j<=slab;j++){let b=new Float64Array(S);addP(b,mats[j],V,1);initial.push(b);cur.push(b);Ns.push(generator(b,(end-j)*dt));}
    let done=false;
    for(let it=0;it<100;it++){
@@ -120,17 +125,47 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4}={}){
      next.push(b);newN.push(generator(b,(end-j)*dt));
     }
     cur=next;Ns=newN;iterations++;
-    if(err<1e-10){done=true;maxIterationDifference=Math.max(maxIterationDifference,err);break;}
+    if(err<tol){done=true;maxIterationDifference=Math.max(maxIterationDifference,err);break;}
    }
    if(!done)throw Error("Picard nonconvergence at "+end);
+   for(let j=1;j<=slab;j++){
+    let b=initial[j].slice();for(let l=0;l<=j;l++)addP(b,mats[j-l],Ns[l],dt*(l===0||l===j?.5:1));
+    for(let z=0;z<S;z++)maxResidual=Math.max(maxResidual,Math.abs(b[z]-cur[j][z]));
+   }
+   }else{
+    // Causal quadrature: only the current endpoint term is implicit.
+    for(let j=1;j<=slab;j++){
+     const t=(end-j)*dt,base=new Float64Array(S);
+     addP(base,mats[j],V,1);
+     for(let l=0;l<j;l++)addP(base,mats[j-l],Ns[l],dt*(l===0?.5:1));
+     let x=base.slice(),prevR=null,prevF=null,done=false,prevNorm=Infinity;
+     for(let it=1;it<=100;it++){
+      const G=generator(x,t),F=base.slice(),r=new Float64Array(S);
+      let err=0;
+      for(let z=0;z<S;z++){F[z]+=.5*dt*G[z];r[z]=F[z]-x[z];err=Math.max(err,Math.abs(r[z]));}
+      iterations++;
+      if(err<tol){maxResidual=Math.max(maxResidual,err);maxIterationDifference=Math.max(maxIterationDifference,err);maxNodeIterations=Math.max(maxNodeIterations,it);cur.push(x);Ns.push(G);done=true;break;}
+      let next=F;
+      // Depth-one Anderson mixing with coefficient clipping and history reset.
+      if(iteration==="anderson"&&prevR&&err<=1.2*prevNorm){
+       let num=0,den=0;for(let z=0;z<S;z++){let d=r[z]-prevR[z];num+=r[z]*d;den+=d*d;}
+       if(den>0){const beta=num/den;if(Math.abs(beta)<=2){next=F.slice();for(let z=0;z<S;z++)next[z]-=beta*(F[z]-prevF[z]);}}
+      }
+      if(err>1.2*prevNorm){prevR=null;prevF=null;}else{prevR=r;prevF=F;}
+      prevNorm=err;x=next;
+     }
+     if(!done)throw Error("Causal fixed point nonconvergence at "+t);
+    }
+   }
+   slabStats.push({end:end*dt,iterations:iterations-iterStart,generatorCalls:generatorCalls-callStart});
    for(let j=1;j<=slab;j++)capture(cur[j],(end-j)*dt);
    V=cur[slab];
   }
  }
- return {n,nt,step,mode,slab,value:V[idx(0,n>>1,5)],seconds:(Date.now()-start)/1000,iterations,maxIterationDifference,slices:snap.sort((a,b)=>a.t-b.t),initialSurface:Array.from(V)};
+ return {n,nt,step,mode,slab,iteration,tol,generatorCalls,maxResidual,maxNodeIterations,slabStats,value:V[idx(0,n>>1,5)],seconds:(Date.now()-start)/1000,iterations,maxIterationDifference,slices:snap.sort((a,b)=>a.t-b.t),initialSurface:Array.from(V)};
 }
 
 if(typeof process!=="undefined" && process.argv[1]?.endsWith("semi_analytic_benchmark.mjs")){
- const [n,nt,step,mode,slab]=process.argv.slice(2);
- console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4}),null,2));
+ const [n,nt,step,mode,slab,iteration,tol]=process.argv.slice(2);
+ console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10}),null,2));
 }
