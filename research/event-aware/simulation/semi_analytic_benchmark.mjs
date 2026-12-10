@@ -3,7 +3,7 @@
 // Standalone implementation. No dependencies.
 function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10}={}){
  if(!Number.isInteger(n)||n<3||n%2!==1||!Number.isInteger(nt)||nt<1||!Number.isInteger(slab)||slab<1||!(step>0)||Math.abs(.3/step-Math.round(.3/step))>1e-9||!["scan","tick","mild-tick","mild-continuous"].includes(mode))throw Error("Use odd np >=3, positive integer nt/slab, action step dividing .30, and a supported mode");
- if(!["picard","causal","anderson"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
+ if(!["picard","causal","anderson","uniformized"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
  const A=12,k=20,D=.3,alpha=.6,gamma=.3,gammaT=.02,lambda=.3,rhos=[.15,.5],mass=Math.log(10),Q=11,S=2*n*Q,dp=1/(n-1),dt=1/nt;
  const p=Array.from({length:n},(_,i)=>i*dp),idx=(s,i,q)=>(s*n+i)*Q+q,vars=p.map(x=>(alpha*x*(1-x))**2);
  const times=[0,.5,.6,.65,.7,.9],snap=[],start=Date.now();
@@ -136,6 +136,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
     // Causal quadrature: only the current endpoint term is implicit.
     for(let j=1;j<=slab;j++){
      const t=(end-j)*dt,base=new Float64Array(S);
+     const rate=2*A+lambda+hazard(t), shift=.5*dt*rate;
      addP(base,mats[j],V,1);
      for(let l=0;l<j;l++)addP(base,mats[j-l],Ns[l],dt*(l===0?.5:1));
      let x=base.slice(),prevR=null,prevF=null,done=false,prevNorm=Infinity;
@@ -146,6 +147,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
       iterations++;
       if(err<tol){maxResidual=Math.max(maxResidual,err);maxIterationDifference=Math.max(maxIterationDifference,err);maxNodeIterations=Math.max(maxNodeIterations,it);cur.push(x);Ns.push(G);done=true;break;}
       let next=F;
+      if(iteration==="uniformized"){next=F.slice();for(let z=0;z<S;z++)next[z]=(F[z]+shift*x[z])/(1+shift);}
       // Depth-one Anderson mixing with coefficient clipping and history reset.
       if(iteration==="anderson"&&prevR&&err<=1.2*prevNorm){
        let num=0,den=0;for(let z=0;z<S;z++){let d=r[z]-prevR[z];num+=r[z]*d;den+=d*d;}
