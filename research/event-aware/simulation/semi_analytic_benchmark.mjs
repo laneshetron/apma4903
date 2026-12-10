@@ -1,7 +1,8 @@
 // Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab]
 // Modes: scan/tick (Euler), mild-tick/mild-continuous (Duhamel).
-// Import benchmark(config) for further refinements. No dependencies.
+// Standalone implementation. No dependencies.
 function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4}={}){
+ if(!Number.isInteger(n)||n<3||n%2!==1||!Number.isInteger(nt)||nt<1||!Number.isInteger(slab)||slab<1||!(step>0)||Math.abs(.3/step-Math.round(.3/step))>1e-9||!["scan","tick","mild-tick","mild-continuous"].includes(mode))throw Error("Use odd np >=3, positive integer nt/slab, action step dividing .30, and a supported mode");
  const A=12,k=20,D=.3,alpha=.6,gamma=.3,gammaT=.02,lambda=.3,rhos=[.15,.5],mass=Math.log(10),Q=11,S=2*n*Q,dp=1/(n-1),dt=1/nt;
  const p=Array.from({length:n},(_,i)=>i*dp),idx=(s,i,q)=>(s*n+i)*Q+q,vars=p.map(x=>(alpha*x*(1-x))**2);
  const times=[0,.5,.6,.65,.7,.9],snap=[],start=Date.now();
@@ -36,9 +37,9 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4}={}){
   return (1+(l+u)/2)/k-d;
  }
  function opt(row,d,g0,g1,r0,r1,how){
-  const {z0,z1,grid,acts}=row;let best=-Infinity,quote=0;
+  const {z0,z1,grid,acts}=row;let best=-Infinity,quote=0,limit=false;
   const val=(x,a,i0,i1)=>a*(x+d)+(i0?r0*(x-z0+g0):0)+(i1?r1*(x-z1+g1):0);
-  function consider(x,v){if(v>best||(v===best&&x<quote)){best=v;quote=x;}}
+  function consider(x,v,isLimit=false){if(v>best||(v===best&&((limit&&!isLimit)||(limit===isLimit&&x<quote)))){best=v;quote=x;limit=isLimit;}}
   function tick(j){if(j>=0&&j<acts.length){const [x,a,b,c]=acts[j];consider(x,val(x,a,b,c));}}
   function lower(x){let l=0,u=grid.length;while(l<u){let m=(l+u)>>1;if(grid[m]<x)l=m+1;else u=m;}return l;}
   if(how==="scan"){for(let j=0;j<acts.length;j++)tick(j);}
@@ -51,14 +52,14 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4}={}){
   }else{
    for(const x of row.bc)consider(x,val(x,A*Math.exp(-k*x),x<z0,x<z1));
    for(let j=1;j<row.bc.length;j++){let lo=row.bc[j-1],hi=row.bc[j],m=(lo+hi)/2,b=m<z0,c=m<z1;
-    for(const x of [lo,hi])consider(x,val(x,A*Math.exp(-k*x),b,c));
+    for(const x of [lo,hi])consider(x,val(x,A*Math.exp(-k*x),b,c),b!==(x<z0)||c!==(x<z1));
     const x=root(d,(b?r0:0)+(c?r1:0),lo,hi);if(Number.isFinite(x))consider(x,val(x,A*Math.exp(-k*x),b,c));
    }
   }
-  return [best,quote];
+  return [best,quote,limit];
  }
  const how=mode.endsWith("continuous")?"continuous":mode.endsWith("tick")?"tick":"scan";
- function generator(V,t,diff=false,quotes=null){
+ function generator(V,t,diff=false,quotes=null,limits=null){
   let out=new Float64Array(S),h=hazard(t);
   for(let s=0;s<2;s++)for(let i=0;i<n;i++){
    const x=p[i],hs=s===0?h:0,variance=vars[i]+(lambda*rhos[0]**2+hs*rhos[1]**2)*x*(1-x);
@@ -69,7 +70,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4}={}){
     for(let side=0;side<2;side++){
      const sign=side===0?1:-1,qq=q+sign;if(qq<0||qq>=Q){if(quotes)quotes[j*2+side]=NaN;continue;}
      const d=V[j+sign]-v,g0=interp(V,s,0,i,side,qq)-(side===0?u0:u1),g1=interp(V,1,1,i,side,qq)-(side===0?e0:e1),w=side===0?1-x:x;
-     let [b,y]=opt(rows[i][side],d,g0,g1,lambda*w,hs*w,how);a+=b;if(quotes)quotes[j*2+side]=y;
+     let [b,y,limit]=opt(rows[i][side],d,g0,g1,lambda*w,hs*w,how);a+=b;if(quotes)quotes[j*2+side]=y;if(limits)limits[j*2+side]=limit;
     }out[j]=a;
    }
   }return out;
@@ -98,8 +99,8 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4}={}){
  }
  function capture(V,t){
   if(!times.some(x=>Math.abs(t-x)<dt/10))return;
-  const quotes=new Float64Array(S*2);generator(V,t,false,quotes);
-  let i=n>>1;snap.push({t,value:V[idx(0,i,5)],quotes:[3,5,7].map(q=>[quotes[2*idx(0,i,q)],quotes[2*idx(0,i,q)+1]])});
+  const quotes=new Float64Array(S*2),limits=new Uint8Array(S*2);generator(V,t,false,quotes,limits);
+  let i=n>>1;snap.push({t,value:V[idx(0,i,5)],quotes:[3,5,7].map(q=>[quotes[2*idx(0,i,q)],quotes[2*idx(0,i,q)+1]]),...(how==='continuous'?{limitingQuotes:[3,5,7].map(q=>[!!limits[2*idx(0,i,q)],!!limits[2*idx(0,i,q)+1]])}:{})});
  }
  let V=terminal.slice(),iterations=0,maxIterationDifference=0;
  if(!mode.startsWith("mild")){
