@@ -1,7 +1,7 @@
 // Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L] [news] [scheme]
 // Modes: scan/tick (Euler), mild-tick/mild-continuous (Duhamel).
 // Standalone implementation. No dependencies.
-function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",diagnosticsOnly=false}={}){
+function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",trackSwitches=false,diagnosticsOnly=false}={}){
  if(!Number.isInteger(n)||n<3||n%2!==1||!Number.isInteger(nt)||nt<1||!Number.isInteger(slab)||slab<1||!(step>0)||Math.abs(.3/step-Math.round(.3/step))>1e-9||!["scan","tick","mild-tick","mild-continuous"].includes(mode))throw Error("Use odd np >=3, positive integer nt/slab, action step dividing .30, and a supported mode");
  if(!["picard","causal","anderson","uniformized"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
  if(!["linear","logit-linear","spectral"].includes(space)||!(L>0)||!Number.isFinite(L)||(!mode.startsWith("mild")&&space!=="linear"))throw Error("Invalid spatial method or logit half-width");
@@ -232,6 +232,25 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
   if(!mat){for(let j=0;j<S;j++)dest[j]+=scale*V[j];return;}
   for(let s=0;s<2;s++)for(let i=0;i<n;i++){let b=idx(s,i,0);for(const [j,w] of mat[i]){let a=idx(s,j,0),r=scale*w;for(let q=0;q<Q;q++)dest[b+q]+=r*V[a+q];}}
  }
+ const switching={observations:0,intervalsWithSwitch:0,totalSideChanges:0,pendingSideChanges:0,completedSideChanges:0,centralNeutralChanges:0,maxSimultaneous:0,trace:[],perSide:new Uint32Array(S*2)};
+ let lastPolicy=null;
+ function observePolicy(V,t){
+  const policy=new Float64Array(S*2);generator(V,t,false,policy);
+  switching.observations++;
+  if(lastPolicy){
+   let count=0,pending=0,completed=0,central=0;
+   for(let j=0;j<policy.length;j++){
+    if(!Number.isFinite(policy[j])||Math.abs(policy[j]-lastPolicy[j])<1e-10)continue;
+    count++;switching.perSide[j]++;if(j< n*Q*2)pending++;else completed++;
+    if(j===2*idx(0,n>>1,5)||j===2*idx(0,n>>1,5)+1)central++;
+   }
+   switching.totalSideChanges+=count;switching.pendingSideChanges+=pending;switching.completedSideChanges+=completed;switching.centralNeutralChanges+=central;
+   if(count) switching.intervalsWithSwitch++;
+   switching.maxSimultaneous=Math.max(switching.maxSimultaneous,count);
+   switching.trace.push({t,count,pending,completed,central});
+  }
+  lastPolicy=policy;
+ }
  function capture(V,t){
   if(!times.some(x=>Math.abs(t-x)<dt/10))return;
   const quotes=new Float64Array(S*2),limits=new Uint8Array(S*2);generator(V,t,false,quotes,limits);
@@ -287,6 +306,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
   }throw Error("policy exponential did not converge");
  }
  let V=terminal.slice(),iterations=0,maxIterationDifference=0,maxResidual=0,maxNodeIterations=0; const slabStats=[];
+ if(trackSwitches)observePolicy(V,1);
  if(scheme!=="mild"){
   const P=propagator(dt/2),M=scheme==="split-defect"?inventoryExponential(dt/2):null;
   for(let i=nt-1;i>=0;i--){
@@ -298,6 +318,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    }else U=policyFlow(W,t,dt);
    V=new Float64Array(S);addP(V,P,U,1);
    for(let j=0;j<S;j++)if(!Number.isFinite(V[j])||Math.abs(V[j])>100)throw Error("split instability at "+i);
+   if(trackSwitches)observePolicy(V,i*dt);
    capture(V,i*dt);
   }
  }else if(!mode.startsWith("mild")){
@@ -358,7 +379,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    V=cur[slab];
   }
  }
- return {n,nt,step,mode,slab,iteration,tol,space,L,news,scheme,diagnostic,newsDiagnostic,generatorCalls,optimizationCalls,fixedPolicyCalls,ordinaryFlowCalls,maxResidual,maxNodeIterations,slabStats,value:V[idx(0,n>>1,5)],seconds:(Date.now()-start)/1000,iterations,maxIterationDifference,slices:snap.sort((a,b)=>a.t-b.t),initialSurface:Array.from(V)};
+ return {n,nt,step,mode,slab,iteration,tol,space,L,news,scheme,...(trackSwitches?{switching:{...switching,perSide:Array.from(switching.perSide),activeSides:4*n*(Q-1)}}:{}),diagnostic,newsDiagnostic,generatorCalls,optimizationCalls,fixedPolicyCalls,ordinaryFlowCalls,maxResidual,maxNodeIterations,slabStats,value:V[idx(0,n>>1,5)],seconds:(Date.now()-start)/1000,iterations,maxIterationDifference,slices:snap.sort((a,b)=>a.t-b.t),initialSurface:Array.from(V)};
 }
 
 if(typeof process!=="undefined" && process.argv[1]?.endsWith("semi_analytic_benchmark.mjs")){
