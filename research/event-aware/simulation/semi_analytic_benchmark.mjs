@@ -6,7 +6,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
  if(!["picard","causal","anderson","uniformized"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
  if(!["linear","logit-linear","spectral"].includes(space)||!(L>0)||!Number.isFinite(L)||(!mode.startsWith("mild")&&space!=="linear"))throw Error("Invalid spatial method or logit half-width");
  if(!["linear","spectral","hybrid"].includes(news)||(news!=="linear"&&(space!=="spectral"||iteration==="uniformized")))throw Error("Spectral news requires spectral space and non-uniformized iteration (signed interpolation weights)");
- if(!["mild","split-rk2","split-defect","split-policy","event-policy"].includes(scheme)||(["split-rk2","split-defect","split-policy"].includes(scheme)&&(!mode.startsWith("mild")||space!=="spectral"||slab!==1))||(["split-policy","event-policy"].includes(scheme)&&(news!=="linear"||mode!=="mild-tick"))||(scheme==="event-policy"&&(space!=="linear"||slab!==1||!(gapTol>0)||!(localTol>0))))throw Error("Invalid split/event scheme: event-policy requires uniform probability grid, linear news, ticks, slab=1 and positive tolerances");
+ if(!["mild","split-rk2","split-defect","split-policy","event-policy","fd-rk2"].includes(scheme)||(["split-rk2","split-defect","split-policy"].includes(scheme)&&(!mode.startsWith("mild")||space!=="spectral"||slab!==1))||(["split-policy","event-policy"].includes(scheme)&&(news!=="linear"||mode!=="mild-tick"))||(scheme==="fd-rk2"&&(space!=="linear"||mode!=="mild-tick"))||(scheme==="event-policy"&&(space!=="linear"||slab!==1||!(gapTol>0)||!(localTol>0))))throw Error("Invalid split/event scheme: event-policy requires uniform probability grid, linear news, ticks, slab=1 and positive tolerances");
  const A=12,k=20,D=.3,alpha=.6,gamma=.3,gammaT=.02,lambda=.3,rhos=[.15,.5],mass=Math.log(10),Q=11,S=2*n*Q,dp=1/(n-1),dt=1/nt;
  const logistic=x=>1/(1+Math.exp(-x));
  const p=Array.from({length:n},(_,i)=>space==="linear"?i*dp:i===0?0:i===n-1?1:logistic(-L+2*L*i/(n-1))),idx=(s,i,q)=>(s*n+i)*Q+q,vars=p.map(x=>(alpha*x*(1-x))**2);
@@ -404,6 +404,10 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
  let V=terminal.slice(),iterations=0,maxIterationDifference=0,maxResidual=0,maxNodeIterations=0; const slabStats=[];
  if(trackSwitches)observePolicy(V,1);
  if(scheme==="event-policy"){V=adaptivePolicy(V);}
+ else if(scheme==="fd-rk2"){
+  if(dt*(Math.max(...vars)/(dp*dp)+lambda+hazard(.65)+2*A)>=1)throw Error("FD RK2 CFL violation");
+  for(let i=nt-1;i>=0;i--){const G=generator(V,(i+1)*dt,true);V=plus(V,generator(plus(V,G,dt/2),(i+.5)*dt,true),dt);capture(V,i*dt);}
+ }
  else if(scheme!=="mild"){
   const P=propagator(dt/2),M=scheme==="split-defect"?inventoryExponential(dt/2):null;
   for(let i=nt-1;i>=0;i--){
