@@ -496,3 +496,139 @@ unchanged by these experiments.
 Recorded outputs: semi_analytic_splitting_41.json,
 semi_analytic_splitting_time_41.json, semi_analytic_splitting_81.json,
 semi_analytic_splitting_time_81.json, and semi_analytic_splitting_coarse_81.json.
+
+
+## Event-driven policy switching: density and adaptive exponential propagation
+
+For a finite spatial and quote grid, the backward Bellman ODE is
+dU/dtau = max_pi (Q_pi(t) U + r_pi(t)), with the maximum rowwise.
+A fixed policy is optimal in the intersection of the halfspaces
+(H_pi-H_a)(t,U)>=0 for all states and competing actions. With frozen
+hazard, this is a polyhedron and its affine evolution is exactly
+exp(h augmented_Q_pi) applied to [U;1]. A switching boundary along that
+trajectory is a root of a scalar matrix-exponential expression.
+No general elementary root formula is known; time-dependent hazard
+moves the boundaries and makes the fixed-policy flow time-ordered.
+
+### Switch density in the full original calibration
+
+Track the optimal bid and ask separately at every stored node of a
+200-interval split-RK2 run (spectral diffusion, L=5, linear news,
+quote spacing .005, both regimes, inventory [-5,5]). Disabled sides
+are excluded, and quote-distance differences below 1e-10 are ignored.
+These are observed endpoint differences, not exact counts of continuous
+switching times; within-interval changes and reversals may be missed.
+The diagnostic adds one optimization per observation.
+
+| Probability nodes | Active sides | Intervals with changes / 200 | Total changed side observations | Pending | Completed | Midpoint q=0 pending |
+|---:|---:|---:|---:|---:|---:|---:|
+| 21 | 840 | 196 | 3086 | 2736 | 350 | 20 |
+| 41 | 1640 | 200 | 6166 | 5480 | 686 | 20 |
+| 81 | 3240 | 200 | 12320 | 10952 | 1368 | 20 |
+
+At 81 nodes 2014 distinct sides change at least once and at most 204
+sides change between a pair of observations. The number of changes
+scales roughly with grid size in this experiment. This is unfavorable
+for globally event-driven exact policy propagation: the full policy
+configuration is much less persistent than a single representative quote.
+
+### Autonomous switch probe
+
+A separate finite-difference diagnostic starts from terminal payoff data,
+freezes the hazard either at its t=1 value or at its peak t=.65 value,
+and uses the full affine generator exponential under the initial
+optimal policy. Sample elapsed times in increments .001 and bisect the
+first detected bracket where the maximum optimality gap exceeds 1e-10.
+At 81 nodes, the low-hazard probe crosses the tolerance at elapsed time
+.0003330556, when a bid at p=.1875, q=4, pending changes from .075 to .080
+(and its symmetric ask changes). The peak-hazard counterfactual from
+terminal data crosses at .0000832093 (p=.05, q=-3 ask .065 to .070 and
+its symmetric bid). The low-hazard t=1 probe is relevant to the terminal
+condition; the peak probe is an autonomous test, NOT a trajectory
+observed in the full time-dependent problem. Bisection isolates a
+threshold crossing within a sampled bracket; it is not certified to
+find the earliest zero-gap switch (transient crossings can be missed).
+Bisection bracket width is not a guarantee of true switch-time accuracy.
+
+### Adaptive policy exponentials on a monotone spatial discretization
+
+Rather than switch whenever the optimal quote changes by one tick,
+allow a small Hamiltonian deficit. Use the original uniform probability
+finite-difference grid and positive linear news interpolation so the
+full fixed-policy generator is a CTMC generator, including diffusion.
+The compiled sparse operator separates time-independent transitions
+and rewards from those proportional to scheduled hazard. Direct
+comparison with the original generator at every policy refresh agrees
+to within 4.8e-15 in the 81-node runs.
+
+For fixed quotes and constant hazard, propagate the entire affine
+generator by the Poisson uniformization series, truncated when the
+remaining Poisson probability bound is below 1e-15. For variable hazard,
+freeze it at the exact average on each candidate interval and compare
+one exponential against two half exponentials. This is a time-ordering
+error estimate, not an exact variable-hazard flow. Define regret
+g(t,U;pi)=max_i [N_i(t,U)-F_pi,i(t,U)], which is nonnegative and has
+units of objective per normalized time. Diffusion cancels. At midpoint
+and endpoint of a candidate interval, check the sampled maximum gap and
+the step-doubling error estimate (one-third of the difference in
+infinity norm). Shrink on rejection and refresh the policy at each
+accepted endpoint. Cap interval length at .08 and land on diagnostic
+sample times. The algorithm is a sampled-gap adaptive policy method,
+not certified event/root detection for the variable-hazard HJB.
+
+For an exact policy value W(tau) under the monotone full generator
+(with the same terminal data), comparison gives 0<=U*-W and
+||U*-W||_infty <= integral g(t,W;pi) d tau. Indeed, the optimized Bellman
+field is order-preserving under its flow and translation invariant;
+W plus a scalar integral of g is a supersolution. With approximate
+propagation, an additional absolute ODE residual term is needed and
+the lower bound need not hold without exact policy evolution.
+The reported Simpson-style sum of sampled gaps is a diagnostic, NOT a
+certified integral/error bound; missed interior maxima and variable
+hazard approximation remain. The spectral discretization has signed
+weights and does not automatically inherit this comparison argument.
+
+Commands (last two arguments are gap tolerance and estimated local
+time-ordering error tolerance):
+```sh
+node semi_analytic_benchmark.mjs 21 1000 .005 mild-tick 1 anderson 1e-10 linear 5 linear fd-rk2
+node semi_analytic_benchmark.mjs 81 100 .005 mild-tick 1 anderson 1e-10 linear 5 linear event-policy .02 1e-5
+node semi_analytic_benchmark.mjs 81 100 .005 mild-tick 1 anderson 1e-10 linear 5 linear event-policy .05 1e-5
+```
+For event-policy, nt controls diagnostic capture tolerance, not the
+adaptive step length. The programmatic trackSwitches and switchProbe
+options generate the diagnostics described above.
+
+| Nodes | Gap tolerance | Local tolerance | Accepted | Rejected | Optimized calls | Initial value | Seconds |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 21 | .005 | 1e-6 | 247 | 110 | 967 | .329284313 | 9.562 |
+| 21 | .02 | 1e-5 | 102 | 45 | 402 | .329215354 | 4.307 |
+| 21 | .05 | 1e-5 | 64 | 20 | 238 | .329113522 | 2.677 |
+| 81 | .02 | 1e-5 | 121 | 47 | 463 | .329036010 | 24.762 |
+| 81 | .05 | 1e-5 | 69 | 18 | 249 | .328954745 | 15.419 |
+
+The 21-node same-grid 1000-step FD RK2 reference is .329307733766,
+10.177 seconds, 2006 optimized calls. At gap .02/.05 the entire initial
+surface differs by 2.94e-4/3.65e-4. The 81-node archived 4000-step FD
+Euler reference is .329111751855; adaptive differences are 7.57e-5 and
+1.57e-4 respectively. Both 81-node adaptive runs have the same 18 sampled
+quote pairs as the earlier spectral split-RK2 reference; the latter has
+different spatial discretization. It ran in 5.494 seconds (206 optimized
+calls) at 100 intervals. Adaptive method costs 504/261 exponentials and
+6977/4620 sparse uniformization terms, respectively. Timings are
+single-run JS results, not a matched native or true-error comparison.
+
+Conclusion: an exact event-driven finite-state solution is conditional
+on a sequence of active policies and switching times; the latter are
+not sparse in the full grid at this calibration. A relaxed adaptive
+policy method works but is slower than our simple spectral split
+midpoint solver at these tolerances and resolutions. The problem is not
+the absence of an analytic frozen-policy flow, but the cost of locating
+and updating many overlapping active regions, plus variable hazard.
+No finite closed form of the full HJB, certified global switch detector,
+or common-environment policy evaluation is established. The new
+prototype is separate from the original Python solver.
+
+Recorded outputs: semi_analytic_policy_switch_density.json,
+semi_analytic_policy_switch_probe.json, semi_analytic_event_policy_initial.json,
+semi_analytic_event_policy_21.json and semi_analytic_event_policy_81.json.
