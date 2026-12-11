@@ -1,12 +1,12 @@
-// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L] [news] [scheme]
+// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L] [news] [scheme] [gapTol] [localTol]
 // Modes: scan/tick (Euler), mild-tick/mild-continuous (Duhamel).
 // Standalone implementation. No dependencies.
-function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",trackSwitches=false,diagnosticsOnly=false}={}){
+function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",gapTol=.002,localTol=1e-7,trackSwitches=false,diagnosticsOnly=false}={}){
  if(!Number.isInteger(n)||n<3||n%2!==1||!Number.isInteger(nt)||nt<1||!Number.isInteger(slab)||slab<1||!(step>0)||Math.abs(.3/step-Math.round(.3/step))>1e-9||!["scan","tick","mild-tick","mild-continuous"].includes(mode))throw Error("Use odd np >=3, positive integer nt/slab, action step dividing .30, and a supported mode");
  if(!["picard","causal","anderson","uniformized"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
  if(!["linear","logit-linear","spectral"].includes(space)||!(L>0)||!Number.isFinite(L)||(!mode.startsWith("mild")&&space!=="linear"))throw Error("Invalid spatial method or logit half-width");
  if(!["linear","spectral","hybrid"].includes(news)||(news!=="linear"&&(space!=="spectral"||iteration==="uniformized")))throw Error("Spectral news requires spectral space and non-uniformized iteration (signed interpolation weights)");
- if(!["mild","split-rk2","split-defect","split-policy"].includes(scheme)||(scheme!=="mild"&&(!mode.startsWith("mild")||space!=="spectral"||slab!==1))||(scheme==="split-policy"&&(news!=="linear"||mode!=="mild-tick")))throw Error("Split methods require spectral diffusion and slab=1; policy splitting requires linear news and tick quotes");
+ if(!["mild","split-rk2","split-defect","split-policy","event-policy"].includes(scheme)||(["split-rk2","split-defect","split-policy"].includes(scheme)&&(!mode.startsWith("mild")||space!=="spectral"||slab!==1))||(["split-policy","event-policy"].includes(scheme)&&(news!=="linear"||mode!=="mild-tick"))||(scheme==="event-policy"&&(space!=="linear"||slab!==1||!(gapTol>0)||!(localTol>0))))throw Error("Invalid split/event scheme: event-policy requires uniform probability grid, linear news, ticks, slab=1 and positive tolerances");
  const A=12,k=20,D=.3,alpha=.6,gamma=.3,gammaT=.02,lambda=.3,rhos=[.15,.5],mass=Math.log(10),Q=11,S=2*n*Q,dp=1/(n-1),dt=1/nt;
  const logistic=x=>1/(1+Math.exp(-x));
  const p=Array.from({length:n},(_,i)=>space==="linear"?i*dp:i===0?0:i===n-1?1:logistic(-L+2*L*i/(n-1))),idx=(s,i,q)=>(s*n+i)*Q+q,vars=p.map(x=>(alpha*x*(1-x))**2);
@@ -305,9 +305,106 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    if(m+1>z&&weight*z/(m+1)/(1-z/(m+2))<1e-15){return out;}
   }throw Error("policy exponential did not converge");
  }
+ // Exact frozen-policy full finite-difference generator, including
+ // diffusion. Separate the affine scheduled-news term so the hazard can
+ // be frozen at its exact interval average. No spectral signed weights.
+ function compilePolicy(policy){
+  const links0=[],links1=[],reward0=new Float64Array(S),reward1=new Float64Array(S);
+  let maxRate0=0,maxRate1=0;
+  for(let s=0;s<2;s++)for(let i=0;i<n;i++)for(let q=0;q<Q;q++){
+   const j=idx(s,i,q),x=p[i],a=[],b=[];
+   let r0=-gamma*(vars[i]+lambda*rhos[0]**2*x*(1-x))*(q-5)**2,r1=s===0?-gamma*rhos[1]**2*x*(1-x)*(q-5)**2:0;
+   let rate0=0,rate1=0;
+   function link(list,to,rate){if(rate>0&&to!==j)list.push([to,rate]);}
+   if(i>0&&i<n-1){let v=.5*vars[i]/(dp*dp);link(a,j-Q,v);link(a,j+Q,v);rate0+=2*v;}
+   for(let side=0;side<2;side++){
+    let qq=q+(side===0?1:-1);if(qq<0||qq>=Q)continue;
+    const d=policy[2*j+side],rate=A*Math.exp(-k*d);link(a,idx(s,i,qq),rate);rate0+=rate;r0+=rate*d;
+   }
+   for(let kind=0;kind<2;kind++){
+    if(kind===1&&s===1)continue;
+    const rate=kind===0?lambda:1,list=kind===0?a:b,target=kind===0?s:1;
+    if(kind===0)rate0+=rate;else rate1+=rate;
+    for(let side=0;side<2;side++){
+     const w=rate*(side===0?1-x:x),z=rhos[kind]*(side===0?x:1-x),d=policy[2*j+side];
+     const hit=Number.isFinite(d)&&d<z-1e-12,qq=q+(hit?(side===0?1:-1):0);
+     const [lo,f]=kernels[kind][i][side];link(list,idx(target,lo,qq),w*(1-f));link(list,idx(target,lo+1,qq),w*f);
+     if(hit){if(kind===0)r0+=w*(d-z);else r1+=w*(d-z);}
+    }
+   }
+   links0.push(a);links1.push(b);reward0[j]=r0;reward1[j]=r1;
+   maxRate0=Math.max(maxRate0,rate0);maxRate1=Math.max(maxRate1,rate1);
+  }
+  return {links0,links1,reward0,reward1,maxRate0,maxRate1};
+ }
+ const eventStats={accepted:0,rejected:0,policyRefreshes:0,exactFlows:0,uniformizationTerms:0,maxSampleGap:0,integratedSampleGap:0,maxLocalError:0,minStep:1,maxStep:0,trace:[],compilerCheck:0};
+ function compiledField(V,C,h){
+  const out=new Float64Array(S);
+  for(let j=0;j<S;j++){
+   let v=V[j],a=C.reward0[j]+h*C.reward1[j];
+   for(const [k,r] of C.links0[j])a+=r*(V[k]-v);
+   for(const [k,r] of C.links1[j])a+=h*r*(V[k]-v);
+   out[j]=a;
+  }return out;
+ }
+ function meanHazard(t,h){return mass*.07*Math.sqrt(2*Math.PI)/norm*(cdf((t-.65)/.07)-cdf((t-h-.65)/.07))/h;}
+ function compiledFlow(V,C,t,h){
+  const rate=meanHazard(t,h),R=C.maxRate0+rate*C.maxRate1,z=R*h;
+  let current=V,weight=Math.exp(-z),out=Float64Array.from(V,v=>weight*v);
+  eventStats.exactFlows++;
+  for(let m=1;m<=250;m++){
+   current=plus(current,compiledField(current,C,rate),1/R);weight*=z/m;
+   for(let j=0;j<S;j++)out[j]+=weight*current[j];eventStats.uniformizationTerms++;
+   if(m+1>z&&weight*z/(m+1)/(1-z/(m+2))<1e-15)return out;
+  }throw Error("compiled policy exponential did not converge");
+ }
+ function gap(V,t,C){
+  const a=generator(V,t,true),b=compiledField(V,C,hazard(t));let g=0;
+  for(let j=0;j<S;j++)g=Math.max(g,a[j]-b[j]);
+  return g;
+ }
+ function adaptivePolicy(V){
+  let t=1,h=Math.min(.05,1),policy=null,C=null;
+  // Always end exactly at diagnostic sample times, to compare like for like.
+  const stops=[...times].sort((a,b)=>b-a);let stopIndex=0;
+  while(t>1e-12){
+   while(stopIndex<stops.length&&stops[stopIndex]>=t-1e-12)stopIndex++;
+   const boundary=stopIndex<stops.length?stops[stopIndex]:0;
+   if(!C){
+    policy=new Float64Array(S*2);const G=generator(V,t,true,policy);
+    C=compilePolicy(policy);eventStats.policyRefreshes++;
+    const H=compiledField(V,C,hazard(t));for(let j=0;j<S;j++)eventStats.compilerCheck=Math.max(eventStats.compilerCheck,Math.abs(G[j]-H[j]));
+   }
+   h=Math.min(h,t-boundary,.08);
+   if(h<1e-8)throw Error("adaptive step underflow");
+   // Full vs two half exponentials estimate time-ordering error of the
+   // changing hazard under the same policy. Each exponential includes
+   // the full finite-difference diffusion, not operator splitting.
+   const full=compiledFlow(V,C,t,h),mid=compiledFlow(V,C,t,h/2),end=compiledFlow(mid,C,t-h/2,h/2);
+   let err=0;for(let j=0;j<S;j++)err=Math.max(err,Math.abs(end[j]-full[j])/3);
+   const gmid=gap(mid,t-h/2,C),gend=gap(end,t-h,C),g=Math.max(gmid,gend);
+   if(err>localTol||g>gapTol){
+    eventStats.rejected++;
+    h*=Math.max(.15,Math.min(.8,.8*Math.min((localTol/Math.max(err,1e-30))**(1/3),gapTol/Math.max(g,1e-30))));
+    continue;
+   }
+   t-=h;V=end;eventStats.accepted++;
+   eventStats.maxSampleGap=Math.max(eventStats.maxSampleGap,g);
+   eventStats.integratedSampleGap+=h*(gmid*4+gend)/6;
+   eventStats.maxLocalError=Math.max(eventStats.maxLocalError,err);eventStats.minStep=Math.min(eventStats.minStep,h);eventStats.maxStep=Math.max(eventStats.maxStep,h);
+   eventStats.trace.push({t,h,gmid,gend,err});
+   // Refresh at each accepted interval; the length is controlled by
+   // optimality loss, not a predetermined uniform clock. This is a
+   // sampled-gap adaptive method, not certified first-root detection.
+   C=null;
+   if(Math.abs(t-boundary)<1e-10){t=boundary;capture(V,t);}
+   h*=Math.max(.6,Math.min(2,.9*Math.min((localTol/Math.max(err,1e-30))**(1/3),gapTol/Math.max(g,1e-30))));
+  }return V;
+ }
  let V=terminal.slice(),iterations=0,maxIterationDifference=0,maxResidual=0,maxNodeIterations=0; const slabStats=[];
  if(trackSwitches)observePolicy(V,1);
- if(scheme!=="mild"){
+ if(scheme==="event-policy"){V=adaptivePolicy(V);}
+ else if(scheme!=="mild"){
   const P=propagator(dt/2),M=scheme==="split-defect"?inventoryExponential(dt/2):null;
   for(let i=nt-1;i>=0;i--){
    const t=(i+.5)*dt,W=new Float64Array(S);addP(W,P,V,1);
@@ -379,10 +476,10 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    V=cur[slab];
   }
  }
- return {n,nt,step,mode,slab,iteration,tol,space,L,news,scheme,...(trackSwitches?{switching:{...switching,perSide:Array.from(switching.perSide),activeSides:4*n*(Q-1)}}:{}),diagnostic,newsDiagnostic,generatorCalls,optimizationCalls,fixedPolicyCalls,ordinaryFlowCalls,maxResidual,maxNodeIterations,slabStats,value:V[idx(0,n>>1,5)],seconds:(Date.now()-start)/1000,iterations,maxIterationDifference,slices:snap.sort((a,b)=>a.t-b.t),initialSurface:Array.from(V)};
+ return {n,nt,step,mode,slab,iteration,tol,space,L,news,scheme,...(scheme==="event-policy"?{gapTol,localTol,eventStats}:{}),...(trackSwitches?{switching:{...switching,perSide:Array.from(switching.perSide),activeSides:4*n*(Q-1)}}:{}),diagnostic,newsDiagnostic,generatorCalls,optimizationCalls,fixedPolicyCalls,ordinaryFlowCalls,maxResidual,maxNodeIterations,slabStats,value:V[idx(0,n>>1,5)],seconds:(Date.now()-start)/1000,iterations,maxIterationDifference,slices:snap.sort((a,b)=>a.t-b.t),initialSurface:Array.from(V)};
 }
 
 if(typeof process!=="undefined" && process.argv[1]?.endsWith("semi_analytic_benchmark.mjs")){
- const [n,nt,step,mode,slab,iteration,tol,space,L,news,scheme]=process.argv.slice(2);
- console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10,space:space||"linear",L:+L||5,news:news||"linear",scheme:scheme||"mild"}),null,2));
+ const [n,nt,step,mode,slab,iteration,tol,space,L,news,scheme,gapTol,localTol]=process.argv.slice(2);
+ console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10,space:space||"linear",L:+L||5,news:news||"linear",scheme:scheme||"mild",gapTol:+gapTol||.002,localTol:+localTol||1e-7}),null,2));
 }
