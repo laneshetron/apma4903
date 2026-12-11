@@ -1,7 +1,7 @@
-// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L] [news] [scheme] [gapTol] [localTol] [perturbation JSON] [reduced JSON]
+// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L] [news] [scheme] [gapTol] [localTol] [perturbation JSON] [reduced JSON] [galerkin JSON]
 // Modes: scan/tick (Euler), mild-tick/mild-continuous (Duhamel).
 // Standalone implementation. No dependencies.
-function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",gapTol=.002,localTol=1e-7,trackSwitches=false,switchProbe=false,perturbationProbe=null,reducedProbe=null,diagnosticsOnly=false}={}){
+function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",gapTol=.002,localTol=1e-7,trackSwitches=false,switchProbe=false,perturbationProbe=null,reducedProbe=null,galerkinProbe=null,diagnosticsOnly=false}={}){
  if(!Number.isInteger(n)||n<3||n%2!==1||!Number.isInteger(nt)||nt<1||!Number.isInteger(slab)||slab<1||!(step>0)||Math.abs(.3/step-Math.round(.3/step))>1e-9||!["scan","tick","mild-tick","mild-continuous"].includes(mode))throw Error("Use odd np >=3, positive integer nt/slab, action step dividing .30, and a supported mode");
  if(!["picard","causal","anderson","uniformized"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
  if(!["linear","logit-linear","spectral"].includes(space)||!(L>0)||!Number.isFinite(L)||(!mode.startsWith("mild")&&space!=="linear"))throw Error("Invalid spatial method or logit half-width");
@@ -677,6 +677,142 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
   return {n,nt,step,L,trainEta,testEta,trainRisk,heldParams,panels,referenceSeconds,seconds:(Date.now()-start)/1000,configs:configsOut};
  }
  if(reducedProbe)return reducedExperiment(reducedProbe);
+ // Intrusive reduced-order HJB. No snapshot fitting. For spectral
+ // space, lift by the freely diffused exact terminal data P_tau G.
+ // Retain harmonic endpoint modes + low Doob sine modes and discrete
+ // orthonormal inventory polynomials. Project the joint Hamiltonian.
+ // For linear space use a projected monotone FD Euler benchmark with
+ // exact terminal lift and an a posteriori discrete Bellman bound.
+ function galerkinExperiment({configs=[{pModes:8,qDegree:2},{pModes:16,qDegree:4},{pModes:24,qDegree:6},{pModes:32,qDegree:8}],eta=1,riskScale=1,validationStride=5,evaluatePolicy=true,reference=true}={}){
+  if(!["spectral","linear"].includes(space)||news!=="linear"||mode!=="mild-tick")throw Error("Galerkin probe requires spectral or uniform FD space, linear news, tick actions");
+  const isSpectral=space==="spectral";
+  if(!isSpectral&&dt*(Math.max(...vars)/(dp*dp)+lambda+eta*hazard(.65)+2*A)>=1)throw Error("FD Euler comparison CFL violation");
+  // Orthonormal discrete polynomials on the finite inventory grid.
+  function orthogonal(xs,degree){
+   const U=[];
+   for(let j=0;j<=degree;j++){
+    const v=Float64Array.from(xs,x=>x**j);
+    for(let pass=0;pass<2;pass++)for(const u of U){let dot=0;for(let i=0;i<v.length;i++)dot+=u[i]*v[i];for(let i=0;i<v.length;i++)v[i]-=dot*u[i];}
+    const norm=Math.sqrt(v.reduce((a,b)=>a+b*b,0));if(norm<1e-12)throw Error("Rank-deficient basis");
+    U.push(Float64Array.from(v,x=>x/norm));
+   }return U;
+  }
+  const qb=orthogonal(Array.from({length:Q},(_,j)=>(j-5)/5),Q-1);
+  const mid=idx(0,n>>1,5), snapshots=[];
+  const P=isSpectral?propagator(dt/2):null;
+  const refStart=Date.now();let ref=terminal.slice();
+  if(reference){
+   snapshots[nt]=ref;
+   for(let i=nt-1;i>=0;i--){
+    if(isSpectral){const W=new Float64Array(S);addP(W,P,ref,1);const U=midpoint(W,(i+.5)*dt,dt,(v,t)=>generator(v,t,false,null,null,null,eta,riskScale));ref=new Float64Array(S);addP(ref,P,U,1);}
+    else ref=plus(ref,generator(ref,i*dt,true,null,null,null,eta,riskScale),dt);
+    snapshots[i]=ref;
+   }
+  }
+  const referenceSeconds=(Date.now()-refStart)/1000;
+  const results=[];
+  for(const cfg of configs){
+   const M=cfg.pModes,K=cfg.qDegree+1,B=M+2,BC=B*K,C=2*BC;
+   if(M<0||M>n-2||K<1||K>Q)throw Error("Invalid retained rank");
+   const pParity=Array.from({length:B},(_,a)=>a===0?0:a===1?1:(a%2));
+   const pb=isSpectral?Array.from({length:B},(_,a)=>Float64Array.from(p,(x,i)=>a===0?1:a===1?2*x-1:i===0||i===n-1?0:basis[i][a-2]/phi[i])):orthogonal(p.map(x=>2*x-1),B-1);
+   // P and E form a left inverse on the retained space. In spectral
+   // coordinates use exact endpoint lift and DST projection; in uniform
+   // coordinates use orthogonal nodal least squares.
+   function project(v){
+    const a=new Float64Array(C),tmp=new Float64Array(B*Q);
+    for(let s=0;s<2;s++){
+     tmp.fill(0);
+     for(let q=0;q<Q;q++){
+      if(isSpectral){
+       const l=v[idx(s,0,q)],r=v[idx(s,n-1,q)];
+       tmp[q]=(l+r)/2;tmp[Q+q]=(r-l)/2;
+       for(let m=0;m<M;m++){let z=0;for(let i=1;i<n-1;i++)z+=basis[i][m]*phi[i]*(v[idx(s,i,q)]-(1-p[i])*l-p[i]*r);tmp[(m+2)*Q+q]=2*z/(n-1);}
+      }else for(let a=0;a<B;a++){let z=0;for(let i=0;i<n;i++)z+=pb[a][i]*v[idx(s,i,q)];tmp[a*Q+q]=z;}
+     }
+     for(let a0=0;a0<B;a0++)for(let b=0;b<K;b++)if(((isSpectral?pParity[a0]:a0%2)+b)%2===0){
+      let z=0;for(let q=0;q<Q;q++)z+=qb[b][q]*tmp[a0*Q+q];a[s*BC+a0*K+b]=z;
+     }
+    }return a;
+   }
+   function lift(a,base){
+    const out=base.slice(),tmp=new Float64Array(B*Q);
+    for(let s=0;s<2;s++){
+     tmp.fill(0);for(let r=0;r<B;r++)for(let q=0;q<Q;q++)for(let b=0;b<K;b++)tmp[r*Q+q]+=a[s*BC+r*K+b]*qb[b][q];
+     for(let i=0;i<n;i++)for(let q=0;q<Q;q++){let z=0;for(let r=0;r<B;r++)z+=pb[r][i]*tmp[r*Q+q];out[idx(s,i,q)]+=z;}
+    }return out;
+   }
+   // Exact spectral terminal lift evaluated for all modes, no fit.
+   const gt=isSpectral?Array.from({length:n-2},(_,m)=>2/(n-1)*p.reduce((a,x,i)=>a+(i===0||i===n-1?0:basis[i][m]*phi[i]*(-gammaT*x*(1-x))),0)):null;
+   const mu=m=>.5*alpha*alpha*((Math.PI*m/(2*L))**2+.25);
+   function base(tau,derivative=false){
+    if(!isSpectral)return derivative?new Float64Array(S):terminal;
+    const b=new Float64Array(S);
+    for(let i=1;i<n-1;i++){
+     let z=0;for(let m=0;m<n-2;m++)z+=gt[m]*Math.exp(-mu(m+1)*tau)*basis[i][m]/phi[i]*(derivative?-mu(m+1):1);
+     for(let s=0;s<2;s++)for(let q=0;q<Q;q++)b[idx(s,i,q)]=z*(q-5)**2;
+    }return b;
+   }
+   const decay=Float64Array.from({length:C},(_,j)=>isSpectral&&Math.floor((j%BC)/K)>=2?mu(Math.floor((j%BC)/K)-1):0);
+   const fac=(d,h)=>d===0?h:-Math.expm1(-d*h)/d;
+   function advance(a,F,h){return Float64Array.from(a,(v,j)=>Math.exp(-decay[j]*h)*v+fac(decay[j],h)*F[j]);}
+   function field(a,tau,t){const u=lift(a,base(tau));return project(generator(u,t,!isSpectral,null,null,null,eta,riskScale));}
+   const solveStart=Date.now(),callStart=optimizationCalls,sol=Array(nt+1);let a=new Float64Array(C);
+   sol[nt]=terminal.slice();
+   let defectSum=0,maxDefect=0,signedDefectSum=0,projectionDefectMax=0,projectionDefectIntegral=0;
+   for(let i=nt-1;i>=0;i--){
+    const tau=(nt-i-1)*dt;
+    if(isSpectral){
+     const F=field(a,tau,(i+1)*dt),half=advance(a,F,dt/2),Fmid=field(half,tau+dt/2,(i+.5)*dt);
+     a=advance(a,Fmid,dt);
+    }else a=advance(a,field(a,tau,i*dt),dt);
+    sol[i]=lift(a,base(tau+dt));
+    if(!sol[i].every(Number.isFinite))throw Error("Nonfinite Galerkin solution");
+   }
+   const solveSeconds=(Date.now()-solveStart)/1000,solveCalls=optimizationCalls-callStart;
+   // Discrete residual against full reference update (not a fit error).
+   // On monotone FD Euler this telescopes into a rigorous grid error bound
+   // up to floating point roundoff. Spectral defect is diagnostic only.
+   let sumSq=0,count=0,maxError=0,initialMax=0,quoteCount=0,quoteMatch=0,withinTick=0,gapSum=0,gapMax=0,gapCount=0;
+   for(let i=nt-1;i>=0;i--){
+    const prev=sol[i+1],u=sol[i],t=i*dt;
+    let full;
+    if(isSpectral){const W=new Float64Array(S);addP(W,P,prev,1);const U=midpoint(W,(i+.5)*dt,dt,(v,t)=>generator(v,t,false,null,null,null,eta,riskScale));full=new Float64Array(S);addP(full,P,U,1);}
+    else full=plus(prev,generator(prev,t,true,null,null,null,eta,riskScale),dt);
+    let defect=0;for(let j=0;j<S;j++)defect=Math.max(defect,Math.abs(u[j]-full[j]));
+    defectSum+=defect;maxDefect=Math.max(maxDefect,defect);
+    if(i%validationStride!==0||!reference)continue;
+    const v=snapshots[i],pi=new Float64Array(S*2),pj=new Float64Array(S*2);
+    const G=generator(v,t,false,pi,null,null,eta,riskScale);generator(u,t,false,pj,null,null,eta,riskScale);
+    const F=generator(v,t,false,null,null,pj,eta,riskScale);
+    for(let j=0;j<S;j++){
+     const d=u[j]-v[j];sumSq+=d*d;count++;maxError=Math.max(maxError,Math.abs(d));if(i===0)initialMax=Math.max(initialMax,Math.abs(d));
+     const gap=Math.max(0,G[j]-F[j]);gapSum+=gap;gapCount++;gapMax=Math.max(gapMax,gap);
+     for(let k=2*j;k<2*j+2;k++)if(Number.isFinite(pi[k])){const e=Math.abs(pi[k]-pj[k]);quoteCount++;if(e<1e-10)quoteMatch++;if(e<=step+1e-10)withinTick++;}
+    }
+   }
+   let policy=null;
+   if(evaluatePolicy&&reference){
+    let v=terminal.slice();
+    for(let i=nt-1;i>=0;i--){
+     const pi=new Float64Array(S*2);
+     if(isSpectral){
+      const W=new Float64Array(S);addP(W,P,v,1);
+      // Midpoint continuation interpolated between Galerkin endpoints.
+      const midV=Float64Array.from(sol[i],(x,j)=>(x+sol[i+1][j])/2);
+      generator(midV,(i+.5)*dt,false,pi,null,null,eta,riskScale);
+      const U=midpoint(W,(i+.5)*dt,dt,(v,t)=>generator(v,t,false,null,null,pi,eta,riskScale));v=new Float64Array(S);addP(v,P,U,1);
+     }else{generator(sol[i+1],i*dt,true,pi,null,null,eta,riskScale);v=plus(v,generator(v,i*dt,true,null,null,pi,eta,riskScale),dt);}
+    }
+    let max=0;for(let j=0;j<S;j++)max=Math.max(max,Math.abs(v[j]-ref[j]));
+    policy={value:v[mid],difference:v[mid]-ref[mid],maxSurfaceDifference:max};
+   }
+   const active=2*Array.from({length:B},(_,r)=>Array.from({length:K},(_,d)=>(((isSpectral?pParity[r]:r%2)+d)%2===0?1:0)).reduce((x,y)=>x+y,0)).reduce((x,y)=>x+y,0);
+   results.push({...cfg,activeCoefficients:active,rawStates:S,solveSeconds,solveCalls,value:sol[0][mid],referenceValue:reference?ref[mid]:null,initialMax,rmse:Math.sqrt(sumSq/count),maxError,quoteMatchRate:quoteMatch/quoteCount,withinTickRate:withinTick/quoteCount,meanHamiltonianGap:gapSum/gapCount,maxHamiltonianGap:gapMax,defectSum,maxDefect,certifiedDiscreteBound:!isSpectral?defectSum:null,policy});
+  }
+  return {n,nt,step,L,space,eta,riskScale,referenceSeconds,seconds:(Date.now()-start)/1000,results};
+ }
+ if(galerkinProbe)return galerkinExperiment(galerkinProbe);
  let V=terminal.slice(),iterations=0,maxIterationDifference=0,maxResidual=0,maxNodeIterations=0; const slabStats=[];
  if(trackSwitches)observePolicy(V,1);
  if(scheme==="event-policy"){V=adaptivePolicy(V);}
@@ -760,6 +896,6 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
 }
 
 if(typeof process!=="undefined" && process.argv[1]?.endsWith("semi_analytic_benchmark.mjs")){
- const [n,nt,step,mode,slab,iteration,tol,space,L,news,scheme,gapTol,localTol,probe,reduced]=process.argv.slice(2);
- console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10,space:space||"linear",L:+L||5,news:news||"linear",scheme:scheme||"mild",gapTol:+gapTol||.002,localTol:+localTol||1e-7,perturbationProbe:probe?JSON.parse(probe):null,reducedProbe:reduced?JSON.parse(reduced):null}),null,2));
+ const [n,nt,step,mode,slab,iteration,tol,space,L,news,scheme,gapTol,localTol,probe,reduced,galerkin]=process.argv.slice(2);
+ console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10,space:space||"linear",L:+L||5,news:news||"linear",scheme:scheme||"mild",gapTol:+gapTol||.002,localTol:+localTol||1e-7,perturbationProbe:probe?JSON.parse(probe):null,reducedProbe:reduced?JSON.parse(reduced):null,galerkinProbe:galerkin?JSON.parse(galerkin):null}),null,2));
 }
