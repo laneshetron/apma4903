@@ -1,11 +1,13 @@
-// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol]
+// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L]
 // Modes: scan/tick (Euler), mild-tick/mild-continuous (Duhamel).
 // Standalone implementation. No dependencies.
-function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10}={}){
+function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,diagnosticsOnly=false}={}){
  if(!Number.isInteger(n)||n<3||n%2!==1||!Number.isInteger(nt)||nt<1||!Number.isInteger(slab)||slab<1||!(step>0)||Math.abs(.3/step-Math.round(.3/step))>1e-9||!["scan","tick","mild-tick","mild-continuous"].includes(mode))throw Error("Use odd np >=3, positive integer nt/slab, action step dividing .30, and a supported mode");
  if(!["picard","causal","anderson","uniformized"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
+ if(!["linear","logit-linear","spectral"].includes(space)||!(L>0)||!Number.isFinite(L)||(!mode.startsWith("mild")&&space!=="linear"))throw Error("Invalid spatial method or logit half-width");
  const A=12,k=20,D=.3,alpha=.6,gamma=.3,gammaT=.02,lambda=.3,rhos=[.15,.5],mass=Math.log(10),Q=11,S=2*n*Q,dp=1/(n-1),dt=1/nt;
- const p=Array.from({length:n},(_,i)=>i*dp),idx=(s,i,q)=>(s*n+i)*Q+q,vars=p.map(x=>(alpha*x*(1-x))**2);
+ const logistic=x=>1/(1+Math.exp(-x));
+ const p=Array.from({length:n},(_,i)=>space==="linear"?i*dp:i===0?0:i===n-1?1:logistic(-L+2*L*i/(n-1))),idx=(s,i,q)=>(s*n+i)*Q+q,vars=p.map(x=>(alpha*x*(1-x))**2);
  const times=[0,.5,.6,.65,.7,.9],snap=[],start=Date.now();
  function cdf(x){
   const z=Math.abs(x),den=Math.exp(-z*z/2)/Math.sqrt(2*Math.PI);let tail;
@@ -15,7 +17,10 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
  }
  const norm=.07*Math.sqrt(2*Math.PI)*(cdf(5)-cdf(-.65/.07));
  const hazard=t=>mass*Math.exp(-.5*((t-.65)/.07)**2)/norm;
- const kernels=rhos.map(r=>p.map(x=>[(1-r)*x,x+r*(1-x)].map(y=>{let a=y*(n-1),lo=Math.min(n-2,Math.floor(a));return [lo,a-lo];})));
+ const kernels=rhos.map(r=>p.map(x=>[(1-r)*x,x+r*(1-x)].map(y=>{
+  if(space==="linear"){let a=y*(n-1),lo=Math.min(n-2,Math.floor(a));return [lo,a-lo];}
+  let lo=0,hi=n-1;while(hi-lo>1){let m=(lo+hi)>>1;if(p[m]<=y)lo=m;else hi=m;}return [lo,(y-p[lo])/(p[lo+1]-p[lo])];
+ })));
  const rows=p.map(x=>[x,1-x].map(f=>{
   const z0=rhos[0]*f,z1=rhos[1]*f,cap=Math.min(D,f),ds=[0,cap,Math.min(cap,z0),Math.min(cap,z1)];
   for(let j=0;j<=Math.round(D/step);j++)ds.push(Math.min(cap,j*step));
@@ -81,14 +86,14 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
  // Exact diffusion expectation of piecewise-linear probability basis.
  // Mixture mass m and truncated first moment a on cell [p_j,p_{j+1}]
  // give right weight (a-p_j*m)/dp and left weight m-right.
- function propagator(t){
+ function linearPropagator(t){
   if(!t)return null;const sd=alpha*Math.sqrt(t),shift=sd*sd/2,logit=p.map(x=>Math.log(x/(1-x))),matrix=[];
   for(let i=0;i<n;i++){
    if(i===0||i===n-1){matrix.push([[i,1]]);continue;}
    const x=p[i],w=new Float64Array(n);let a0=0,b0=0;
    for(let j=0;j<n-1;j++){
     const a1=j===n-2?1:cdf((logit[j+1]-logit[i]-shift)/sd),b1=j===n-2?1:cdf((logit[j+1]-logit[i]+shift)/sd);
-    const first=x*(a1-a0),m=first+(1-x)*(b1-b0),right=(first-p[j]*m)/dp;
+    const first=x*(a1-a0),m=first+(1-x)*(b1-b0),right=(first-p[j]*m)/(p[j+1]-p[j]);
     w[j]+=m-right;w[j+1]+=right;a0=a1;b0=b1;
    }
    let sum=0,mean=0;for(let j=0;j<n;j++){if(w[j]<-1e-9)throw Error("negative diffusion weight");w[j]=Math.max(0,w[j]);sum+=w[j];mean+=p[j]*w[j];}
@@ -96,6 +101,55 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    matrix.push(Array.from(w,(v,j)=>[j,v/sum]).filter(a=>a[1]>1e-16));
   }return matrix;
  }
+ // Dirichlet sine expansion of the lifted Doob-transformed residual.
+ // The endpoint values at p=0 and p=1 are stored separately, and their
+ // affine-in-p lift is harmonic. The transformed residual is set to zero
+ // at x=+-L. Interior DST-I collocation is exact for the retained modes.
+ const phi=p.map((_,i)=>Math.cosh((-L+2*L*i/(n-1))/2));
+ const basis=space==="spectral"?Array.from({length:n},(_,i)=>Array.from({length:n-2},(_,m)=>Math.sin(Math.PI*i*(m+1)/(n-1)))):null;
+ function spectralPropagator(t){
+  if(!t)return null;
+  const decay=Array.from({length:n-2},(_,m)=>Math.exp(-.5*alpha*alpha*t*((Math.PI*(m+1)/(2*L))**2+.25)));
+  const matrix=[];
+  for(let i=0;i<n;i++){
+   if(i===0||i===n-1){matrix.push([[i,1]]);continue;}
+   let a=1-p[i],b=p[i],row=[];
+   for(let j=1;j<n-1;j++){
+    let v=0;for(let m=0;m<n-2;m++)v+=basis[i][m]*decay[m]*basis[j][m];
+    v*=2/(n-1)*phi[j]/phi[i];
+    a-=v*(1-p[j]);b-=v*p[j];row.push([j,v]);
+   }
+   row.push([0,a],[n-1,b]);matrix.push(row);
+  }return matrix;
+ }
+ const propagator=space==="spectral"?spectralPropagator:linearPropagator;
+ function propagatorDiagnostics(){
+  const a=propagator(dt),b=propagator(2*dt);
+  const dense=mat=>mat.map(row=>{const d=new Float64Array(n);for(const [j,v] of row)d[j]=v;return d;});
+  const M=dense(a),N=dense(b);
+  let semigroupError=0,massError=0,meanError=0,negativeMass=0,varianceError=0;
+  const mid=n>>1,x=p[mid],logit=Math.log(x/(1-x)),sd=alpha*Math.sqrt(dt),shift=sd*sd/2;
+  // Independent normal quadrature for E[p_t^2] (Simpson on +/-10 SD).
+  let second=0;const count=4000,dz=20/count;
+  for(let j=0;j<=count;j++){
+   const z=-10+j*dz,w=j===0||j===count?1:j%2?4:2;
+   second+=w*Math.exp(-z*z/2)/Math.sqrt(2*Math.PI)*(x*logistic(logit+shift+sd*z)**2+(1-x)*logistic(logit-shift+sd*z)**2);
+  }second*=dz/3;
+  for(let i=0;i<n;i++){
+   let mass=0,mean=0,negative=0,error=0;
+   for(let j=0;j<n;j++){
+    mass+=M[i][j];mean+=M[i][j]*p[j];negative+=Math.max(0,-M[i][j]);
+    let v=0;for(let k=0;k<n;k++)v+=M[i][k]*M[k][j];
+    error+=Math.abs(v-N[i][j]);
+   }
+   massError=Math.max(massError,Math.abs(mass-1));meanError=Math.max(meanError,Math.abs(mean-p[i]));negativeMass=Math.max(negativeMass,negative);semigroupError=Math.max(semigroupError,error);
+  }
+  let approx=0;for(let j=0;j<n;j++)approx+=M[mid][j]*p[j]**2;
+  varianceError=(approx-x*x)/(second-x*x)-1;
+  return {semigroupError,massError,meanError,negativeMass,midpointVariance:approx-x*x,exactVariance:second-x*x,relativeVarianceError:varianceError,centerSpacing:p[mid+1]-p[mid]};
+ }
+ const diagnostic=propagatorDiagnostics();
+ if(diagnosticsOnly)return {n,nt,space,L,diagnostic,seconds:(Date.now()-start)/1000};
  function addP(dest,mat,V,scale){
   if(!mat){for(let j=0;j<S;j++)dest[j]+=scale*V[j];return;}
   for(let s=0;s<2;s++)for(let i=0;i<n;i++){let b=idx(s,i,0);for(const [j,w] of mat[i]){let a=idx(s,j,0),r=scale*w;for(let q=0;q<Q;q++)dest[b+q]+=r*V[a+q];}}
@@ -164,10 +218,10 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    V=cur[slab];
   }
  }
- return {n,nt,step,mode,slab,iteration,tol,generatorCalls,maxResidual,maxNodeIterations,slabStats,value:V[idx(0,n>>1,5)],seconds:(Date.now()-start)/1000,iterations,maxIterationDifference,slices:snap.sort((a,b)=>a.t-b.t),initialSurface:Array.from(V)};
+ return {n,nt,step,mode,slab,iteration,tol,space,L,diagnostic,generatorCalls,maxResidual,maxNodeIterations,slabStats,value:V[idx(0,n>>1,5)],seconds:(Date.now()-start)/1000,iterations,maxIterationDifference,slices:snap.sort((a,b)=>a.t-b.t),initialSurface:Array.from(V)};
 }
 
 if(typeof process!=="undefined" && process.argv[1]?.endsWith("semi_analytic_benchmark.mjs")){
- const [n,nt,step,mode,slab,iteration,tol]=process.argv.slice(2);
- console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10}),null,2));
+ const [n,nt,step,mode,slab,iteration,tol,space,L]=process.argv.slice(2);
+ console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10,space:space||"linear",L:+L||5}),null,2));
 }
