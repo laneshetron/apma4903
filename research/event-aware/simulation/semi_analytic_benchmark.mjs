@@ -1,7 +1,7 @@
 // Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L] [news] [scheme] [gapTol] [localTol]
 // Modes: scan/tick (Euler), mild-tick/mild-continuous (Duhamel).
 // Standalone implementation. No dependencies.
-function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",gapTol=.002,localTol=1e-7,trackSwitches=false,diagnosticsOnly=false}={}){
+function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",gapTol=.002,localTol=1e-7,trackSwitches=false,switchProbe=false,diagnosticsOnly=false}={}){
  if(!Number.isInteger(n)||n<3||n%2!==1||!Number.isInteger(nt)||nt<1||!Number.isInteger(slab)||slab<1||!(step>0)||Math.abs(.3/step-Math.round(.3/step))>1e-9||!["scan","tick","mild-tick","mild-continuous"].includes(mode))throw Error("Use odd np >=3, positive integer nt/slab, action step dividing .30, and a supported mode");
  if(!["picard","causal","anderson","uniformized"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
  if(!["linear","logit-linear","spectral"].includes(space)||!(L>0)||!Number.isFinite(L)||(!mode.startsWith("mild")&&space!=="linear"))throw Error("Invalid spatial method or logit half-width");
@@ -348,8 +348,8 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
   }return out;
  }
  function meanHazard(t,h){return mass*.07*Math.sqrt(2*Math.PI)/norm*(cdf((t-.65)/.07)-cdf((t-h-.65)/.07))/h;}
- function compiledFlow(V,C,t,h){
-  const rate=meanHazard(t,h),R=C.maxRate0+rate*C.maxRate1,z=R*h;
+ function compiledFlow(V,C,t,h,constantHazard=null){
+  const rate=constantHazard??meanHazard(t,h),R=C.maxRate0+rate*C.maxRate1,z=R*h;
   let current=V,weight=Math.exp(-z),out=Float64Array.from(V,v=>weight*v);
   eventStats.exactFlows++;
   for(let m=1;m<=250;m++){
@@ -400,6 +400,31 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    if(Math.abs(t-boundary)<1e-10){t=boundary;capture(V,t);}
    h*=Math.max(.6,Math.min(2,.9*Math.min((localTol/Math.max(err,1e-30))**(1/3),gapTol/Math.max(g,1e-30))));
   }return V;
+ }
+ // Autonomous diagnostic: start from terminal data, freeze hazard at
+ // the specified physical time and locate the first detected policy
+ // violation by an exact frozen-generator exponential and bracketed
+ // search. A scan can miss a crossing followed by re-entry.
+ function probeSwitch(t){
+  const policy=new Float64Array(S*2);generator(terminal,t,true,policy);
+  const C=compilePolicy(policy),h0=hazard(t),epsilon=1e-10,scan=.001;
+  function check(h,details=false){
+   const V=h===0?terminal:compiledFlow(terminal,C,t,h,h0),a=new Float64Array(S*2),G=generator(V,t,true,a),H=compiledField(V,C,h0);
+   let gap=0,changes=0,worst=0,examples=[];
+   for(let j=0;j<S;j++)if(G[j]-H[j]>gap){gap=G[j]-H[j];worst=j;}
+   for(let j=0;j<a.length;j++)if(Number.isFinite(a[j])&&Math.abs(a[j]-policy[j])>1e-10){changes++;if(examples.length<4){const z=j>>1;examples.push({regime:Math.floor(z/(n*Q)),p:p[Math.floor(z/Q)%n],q:z%Q-5,side:j%2?"ask":"bid",old:policy[j],next:a[j]});}}
+   return {h,gap,changes,worst,examples:details?examples:undefined};
+  }
+  let lo=0,hi=0,found=false;
+  for(let m=1;m<=200;m++){hi=m*scan;if(check(hi).gap>epsilon){found=true;break;}lo=hi;}
+  if(!found)return {t,hazard:h0,found:false,scan,epsilon};
+  const bracket=[lo,hi];
+  for(let m=0;m<32;m++){const mid=(lo+hi)/2;if(check(mid).gap>epsilon)hi=mid;else lo=mid;}
+  return {t,hazard:h0,found:true,scan,epsilon,initialBracket:bracket,lower:check(lo,true),upper:check(hi,true),elapsedBracketWidth:hi-lo};
+ }
+ if(switchProbe){
+  if(space!=="linear"||news!=="linear"||mode!=="mild-tick")throw Error("Switch probe requires uniform finite differences and linear news");
+  return {n,step,probes:[probeSwitch(1),probeSwitch(.65)],seconds:(Date.now()-start)/1000};
  }
  let V=terminal.slice(),iterations=0,maxIterationDifference=0,maxResidual=0,maxNodeIterations=0; const slabStats=[];
  if(trackSwitches)observePolicy(V,1);
