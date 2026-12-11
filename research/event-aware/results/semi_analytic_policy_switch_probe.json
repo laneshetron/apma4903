@@ -1,0 +1,383 @@
+[
+  {
+    "n": 21,
+    "step": 0.005,
+    "probes": [
+      {
+        "t": 1,
+        "hazard": 0.000048904273905494814,
+        "found": true,
+        "scan": 0.001,
+        "epsilon": 1e-10,
+        "initialBracket": [
+          0.001,
+          0.002
+        ],
+        "lower": {
+          "h": 0.0014843497518450023,
+          "gap": 9.998685213119529e-11,
+          "changes": 2,
+          "worst": 286,
+          "examples": [
+            {
+              "regime": 1,
+              "p": 0.25,
+              "q": -5,
+              "side": "bid",
+              "old": 0.02,
+              "next": 0.015
+            },
+            {
+              "regime": 1,
+              "p": 0.75,
+              "q": 5,
+              "side": "ask",
+              "old": 0.02,
+              "next": 0.015
+            }
+          ]
+        },
+        "upper": {
+          "h": 0.001484349752077833,
+          "gap": 1.0000289485390113e-10,
+          "changes": 2,
+          "worst": 286,
+          "examples": [
+            {
+              "regime": 1,
+              "p": 0.25,
+              "q": -5,
+              "side": "bid",
+              "old": 0.02,
+              "next": 0.015
+            },
+            {
+              "regime": 1,
+              "p": 0.75,
+              "q": 5,
+              "side": "ask",
+              "old": 0.02,
+              "next": 0.015
+            }
+          ]
+        },
+        "elapsedBracketWidth": 2.328306818177861e-13
+      },
+      {
+        "t": 0.65,
+        "hazard": 13.12284015907404,
+        "found": true,
+        "scan": 0.001,
+        "epsilon": 1e-10,
+        "initialBracket": [
+          0,
+          0.001
+        ],
+        "lower": {
+          "h": 0.00008352482132613657,
+          "gap": 9.998468719629727e-11,
+          "changes": 2,
+          "worst": 13,
+          "examples": [
+            {
+              "regime": 0,
+              "p": 0.05,
+              "q": -3,
+              "side": "ask",
+              "old": 0.065,
+              "next": 0.07
+            },
+            {
+              "regime": 0,
+              "p": 0.9500000000000001,
+              "q": 3,
+              "side": "bid",
+              "old": 0.065,
+              "next": 0.07
+            }
+          ]
+        },
+        "upper": {
+          "h": 0.00008352482155896721,
+          "gap": 1.000071137013947e-10,
+          "changes": 2,
+          "worst": 217,
+          "examples": [
+            {
+              "regime": 0,
+              "p": 0.05,
+              "q": -3,
+              "side": "ask",
+              "old": 0.065,
+              "next": 0.07
+            },
+            {
+              "regime": 0,
+              "p": 0.9500000000000001,
+              "q": 3,
+              "side": "bid",
+              "old": 0.065,
+              "next": 0.07
+            }
+          ]
+        },
+        "elapsedBracketWidth": 2.3283064116020463e-13
+      }
+    ],
+    "seconds": 0.665
+  },
+  {
+    "n": 41,
+    "step": 0.005,
+    "probes": [
+      {
+        "t": 1,
+        "hazard": 0.000048904273905494814,
+        "found": true,
+        "scan": 0.001,
+        "epsilon": 1e-10,
+        "initialBracket": [
+          0.001,
+          0.002
+        ],
+        "lower": {
+          "h": 0.0014843352551106364,
+          "gap": 9.998424310708742e-11,
+          "changes": 2,
+          "worst": 791,
+          "examples": [
+            {
+              "regime": 1,
+              "p": 0.25,
+              "q": -5,
+              "side": "bid",
+              "old": 0.02,
+              "next": 0.015
+            },
+            {
+              "regime": 1,
+              "p": 0.75,
+              "q": 5,
+              "side": "ask",
+              "old": 0.02,
+              "next": 0.015
+            }
+          ]
+        },
+        "upper": {
+          "h": 0.0014843352553434671,
+          "gap": 1.000001748074908e-10,
+          "changes": 2,
+          "worst": 561,
+          "examples": [
+            {
+              "regime": 1,
+              "p": 0.25,
+              "q": -5,
+              "side": "bid",
+              "old": 0.02,
+              "next": 0.015
+            },
+            {
+              "regime": 1,
+              "p": 0.75,
+              "q": 5,
+              "side": "ask",
+              "old": 0.02,
+              "next": 0.015
+            }
+          ]
+        },
+        "elapsedBracketWidth": 2.328306818177861e-13
+      },
+      {
+        "t": 0.65,
+        "hazard": 13.12284015907404,
+        "found": true,
+        "scan": 0.001,
+        "epsilon": 1e-10,
+        "initialBracket": [
+          0,
+          0.001
+        ],
+        "lower": {
+          "h": 0.00008320983615703879,
+          "gap": 9.99936244916455e-11,
+          "changes": 2,
+          "worst": 24,
+          "examples": [
+            {
+              "regime": 0,
+              "p": 0.05,
+              "q": -3,
+              "side": "ask",
+              "old": 0.065,
+              "next": 0.07
+            },
+            {
+              "regime": 0,
+              "p": 0.9500000000000001,
+              "q": 3,
+              "side": "bid",
+              "old": 0.065,
+              "next": 0.07
+            }
+          ]
+        },
+        "upper": {
+          "h": 0.00008320983638986944,
+          "gap": 1.0001605099674293e-10,
+          "changes": 2,
+          "worst": 24,
+          "examples": [
+            {
+              "regime": 0,
+              "p": 0.05,
+              "q": -3,
+              "side": "ask",
+              "old": 0.065,
+              "next": 0.07
+            },
+            {
+              "regime": 0,
+              "p": 0.9500000000000001,
+              "q": 3,
+              "side": "bid",
+              "old": 0.065,
+              "next": 0.07
+            }
+          ]
+        },
+        "elapsedBracketWidth": 2.328306547127318e-13
+      }
+    ],
+    "seconds": 1.333
+  },
+  {
+    "n": 81,
+    "step": 0.005,
+    "probes": [
+      {
+        "t": 1,
+        "hazard": 0.000048904273905494814,
+        "found": true,
+        "scan": 0.001,
+        "epsilon": 1e-10,
+        "initialBracket": [
+          0,
+          0.001
+        ],
+        "lower": {
+          "h": 0.0003330556345172226,
+          "gap": 9.999706618302184e-11,
+          "changes": 2,
+          "worst": 716,
+          "examples": [
+            {
+              "regime": 0,
+              "p": 0.1875,
+              "q": 4,
+              "side": "bid",
+              "old": 0.075,
+              "next": 0.08
+            },
+            {
+              "regime": 0,
+              "p": 0.8125,
+              "q": -4,
+              "side": "ask",
+              "old": 0.075,
+              "next": 0.08
+            }
+          ]
+        },
+        "upper": {
+          "h": 0.00033305563475005326,
+          "gap": 1.0000333894311098e-10,
+          "changes": 2,
+          "worst": 174,
+          "examples": [
+            {
+              "regime": 0,
+              "p": 0.1875,
+              "q": 4,
+              "side": "bid",
+              "old": 0.075,
+              "next": 0.08
+            },
+            {
+              "regime": 0,
+              "p": 0.8125,
+              "q": -4,
+              "side": "ask",
+              "old": 0.075,
+              "next": 0.08
+            }
+          ]
+        },
+        "elapsedBracketWidth": 2.328306818177861e-13
+      },
+      {
+        "t": 0.65,
+        "hazard": 13.12284015907404,
+        "found": true,
+        "scan": 0.001,
+        "epsilon": 1e-10,
+        "initialBracket": [
+          0,
+          0.001
+        ],
+        "lower": {
+          "h": 0.00008320931135676801,
+          "gap": 9.997930261462784e-11,
+          "changes": 2,
+          "worst": 844,
+          "examples": [
+            {
+              "regime": 0,
+              "p": 0.05,
+              "q": -3,
+              "side": "ask",
+              "old": 0.065,
+              "next": 0.07
+            },
+            {
+              "regime": 0,
+              "p": 0.9500000000000001,
+              "q": 3,
+              "side": "bid",
+              "old": 0.065,
+              "next": 0.07
+            }
+          ]
+        },
+        "upper": {
+          "h": 0.00008320931158959866,
+          "gap": 1.0000184014202773e-10,
+          "changes": 2,
+          "worst": 844,
+          "examples": [
+            {
+              "regime": 0,
+              "p": 0.05,
+              "q": -3,
+              "side": "ask",
+              "old": 0.065,
+              "next": 0.07
+            },
+            {
+              "regime": 0,
+              "p": 0.9500000000000001,
+              "q": 3,
+              "side": "bid",
+              "old": 0.065,
+              "next": 0.07
+            }
+          ]
+        },
+        "elapsedBracketWidth": 2.3283064116020463e-13
+      }
+    ],
+    "seconds": 2.686
+  }
+]
