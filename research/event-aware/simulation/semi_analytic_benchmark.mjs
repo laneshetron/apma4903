@@ -1,7 +1,7 @@
 // Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L] [news] [scheme] [gapTol] [localTol]
 // Modes: scan/tick (Euler), mild-tick/mild-continuous (Duhamel).
 // Standalone implementation. No dependencies.
-function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",gapTol=.002,localTol=1e-7,trackSwitches=false,switchProbe=false,diagnosticsOnly=false}={}){
+function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",gapTol=.002,localTol=1e-7,trackSwitches=false,switchProbe=false,perturbationProbe=null,diagnosticsOnly=false}={}){
  if(!Number.isInteger(n)||n<3||n%2!==1||!Number.isInteger(nt)||nt<1||!Number.isInteger(slab)||slab<1||!(step>0)||Math.abs(.3/step-Math.round(.3/step))>1e-9||!["scan","tick","mild-tick","mild-continuous"].includes(mode))throw Error("Use odd np >=3, positive integer nt/slab, action step dividing .30, and a supported mode");
  if(!["picard","causal","anderson","uniformized"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
  if(!["linear","logit-linear","spectral"].includes(space)||!(L>0)||!Number.isFinite(L)||(!mode.startsWith("mild")&&space!=="linear"))throw Error("Invalid spatial method or logit half-width");
@@ -68,16 +68,16 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
  }
  const how=mode.endsWith("continuous")?"continuous":mode.endsWith("tick")?"tick":"scan";
  let generatorCalls=0,optimizationCalls=0,fixedPolicyCalls=0,ordinaryFlowCalls=0;
- function generator(V,t,diff=false,quotes=null,limits=null,policy=null){
+ function generator(V,t,diff=false,quotes=null,limits=null,policy=null,eta=1,riskScale=1){
   generatorCalls++;if(policy)fixedPolicyCalls++;else optimizationCalls++;
-  let out=new Float64Array(S),h=hazard(t);
+  let out=new Float64Array(S),h=eta*hazard(t);
   const J=newsMatrices?applyNews(V):null;
   const get=(s,j,i,side,q)=>J?J[j][side][idx(s,i,q)]:interp(V,s,j,i,side,q);
   for(let s=0;s<2;s++)for(let i=0;i<n;i++){
    const x=p[i],hs=s===0?h:0,variance=vars[i]+(lambda*rhos[0]**2+hs*rhos[1]**2)*x*(1-x);
    for(let q=0;q<Q;q++){
     const j=idx(s,i,q),v=V[j],u0=get(s,0,i,0,q),u1=get(s,0,i,1,q),e0=get(1,1,i,0,q),e1=get(1,1,i,1,q);
-    let a=-gamma*variance*(q-5)**2+lambda*((1-x)*u0+x*u1-v)+hs*((1-x)*e0+x*e1-v);
+    let a=-riskScale*gamma*variance*(q-5)**2+lambda*((1-x)*u0+x*u1-v)+hs*((1-x)*e0+x*e1-v);
     if(diff&&i>0&&i<n-1)a+=.5*vars[i]/(dp*dp)*(V[j-Q]-2*v+V[j+Q]);
     for(let side=0;side<2;side++){
      const sign=side===0?1:-1,qq=q+sign;if(qq<0||qq>=Q){if(quotes)quotes[j*2+side]=NaN;continue;}
@@ -426,6 +426,72 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
   if(space!=="linear"||news!=="linear"||mode!=="mild-tick")throw Error("Switch probe requires uniform finite differences and linear news");
   return {n,step,probes:[probeSwitch(1),probeSwitch(.65)],seconds:(Date.now()-start)/1000};
  }
+ // Perturbation of the *one-shot scheduled hazard* eta*h(t), leaving
+ // unscheduled intensity and the original action set unchanged.
+ // Discrete Euler coefficient recursion for a fixed base policy.
+ // Each coefficient is propagated by the same linear transition matrix.
+ function perturbationExperiment({anchors=[0,1],targets=[0,.1,.25,.5,.75,1,1.25,2],order=12,riskTargets=[0,.5,1,2]}={}){
+  if(space!=="linear"||news!=="linear"||mode!=="mild-tick")throw Error("Perturbation requires uniform FD, positive news, tick quotes");
+  const maxEta=Math.max(1,...anchors,...targets);
+  if(dt*(Math.max(...vars)/(dp*dp)+lambda+maxEta*hazard(.65)+2*A)>=1)throw Error("Perturbation Euler CFL violation");
+  const mid=idx(0,n>>1,5),measure=(a,b)=>{
+   let max=0,sq=0;for(let j=0;j<S;j++){const d=a[j]-b[j];max=Math.max(max,Math.abs(d));sq+=d*d;}
+   return {midpoint:a[mid]-b[mid],max,rmse:Math.sqrt(sq/S)};
+  };
+  function direct(eta,riskScale=1){
+   let v=terminal.slice();for(let i=nt-1;i>=0;i--)v=plus(v,generator(v,i*dt,true,null,null,null,eta,riskScale),dt);
+   return v;
+  }
+  // Components of the fixed-policy affine generator. In coefficient
+  // equations m>=1, no base reward appears except the eta derivative
+  // of the scheduled reward in m=1.
+  function update(v,C,h,eta,source=null,baseReward=false,riskSource=false){
+   const out=new Float64Array(S);
+   for(let j=0;j<S;j++){
+    let a=baseReward?C.reward0[j]+eta*h*C.reward1[j]:0;
+    for(const [k,r] of C.links0[j])a+=r*(v[k]-v[j]);
+    for(const [k,r] of C.links1[j])a+=eta*h*r*(v[k]-v[j]);
+    if(source){
+     let b=baseReward?0:source.reward?C.reward1[j]:0;
+     for(const [k,r] of C.links1[j])b+=r*(source.v[k]-source.v[j]);a+=h*b;
+    }
+    if(riskSource){const i=Math.floor(j/Q)%n,q=j%Q-5,s=Math.floor(j/(n*Q)),x=p[i];a-=gamma*q*q*(vars[i]+(lambda*rhos[0]**2+(s===0?eta*h*rhos[1]**2:0))*x*(1-x));}
+    out[j]=v[j]+dt*a;
+   }return out;
+  }
+  const exact=targets.map(eta=>direct(eta)),exactRisk=riskTargets.map(g=>g===1&&targets.includes(1)?exact[targets.indexOf(1)]:direct(1,g));
+  const bank=targets.map(()=>new Float64Array(S).fill(-Infinity)),runs=[];
+  for(const anchor of anchors){
+   let c=Array.from({length:order+1},(_,m)=>m===0?terminal.slice():new Float64Array(S));
+   let fixed=targets.map(()=>terminal.slice()),risk=new Float64Array(S),check=0,completedSensitivity=0;
+   for(let i=nt-1;i>=0;i--){
+    const t=i*dt,h=hazard(t),policy=new Float64Array(S*2),G=generator(c[0],t,true,policy,null,null,anchor);
+    const C=compilePolicy(policy),next=c.map((v,m)=>update(v,C,h,anchor,m?{v:c[m-1],reward:m===1}:null,m===0));
+    for(let j=0;j<S;j++)check=Math.max(check,Math.abs(next[0][j]-c[0][j]-dt*G[j]));
+    fixed=fixed.map((v,k)=>update(v,C,h,targets[k],null,true));
+    if(anchor===1)risk=update(risk,C,h,anchor,null,false,true);
+    c=next;
+   }
+   for(let m=1;m<=order;m++)for(let j=n*Q;j<S;j++)completedSensitivity=Math.max(completedSensitivity,Math.abs(c[m][j]));
+   const result={anchor,baseValue:c[0][mid],coefficients:c.map(v=>v[mid]),coefficientNorms:c.map(v=>v.reduce((a,b)=>Math.max(a,Math.abs(b)),0)),compilerCheck:check,completedSensitivity,targets:[]};
+   for(let k=0;k<targets.length;k++){
+    const eta=targets[k],d=eta-anchor,v=fixed[k],approx=c[0].slice(),orders=[];
+    let power=1;
+    for(let m=0;m<=order;m++){
+     if(m){power*=d;for(let j=0;j<S;j++)approx[j]+=power*c[m][j];}
+     if([0,1,2,3,4,6,8,10,12,16,20,order].includes(m))orders.push({order:m,value:approx[mid],vsFixed:measure(approx,v),vsOptimal:measure(approx,exact[k])});
+    }
+    let maxOverOptimal=0;for(let j=0;j<S;j++){bank[k][j]=Math.max(bank[k][j],v[j]);maxOverOptimal=Math.max(maxOverOptimal,v[j]-exact[k][j]);}
+    result.targets.push({eta,optimal:exact[k][mid],fixed:v[mid],policyLoss:measure(exact[k],v),maxOverOptimal,orders});
+   }
+   if(anchor===1)result.risk=riskTargets.map((g,k)=>{
+    const v=plus(c[0],risk,g-1);return {riskScale:g,optimal:exactRisk[k][mid],fixedAffine:v[mid],policyLoss:measure(exactRisk[k],v),sensitivity:risk[mid]};
+   });
+   runs.push(result);
+  }
+  return {n,nt,step,order,targets,anchors,runs,policyBank:targets.map((eta,k)=>({eta,value:bank[k][mid],optimal:exact[k][mid],policyLoss:measure(exact[k],bank[k])})),seconds:(Date.now()-start)/1000,optimizationCalls};
+ }
+ if(perturbationProbe)return perturbationExperiment(perturbationProbe);
  let V=terminal.slice(),iterations=0,maxIterationDifference=0,maxResidual=0,maxNodeIterations=0; const slabStats=[];
  if(trackSwitches)observePolicy(V,1);
  if(scheme==="event-policy"){V=adaptivePolicy(V);}
