@@ -632,3 +632,157 @@ prototype is separate from the original Python solver.
 Recorded outputs: semi_analytic_policy_switch_density.json,
 semi_analytic_policy_switch_probe.json, semi_analytic_event_policy_initial.json,
 semi_analytic_event_policy_21.json and semi_analytic_event_policy_81.json.
+
+
+## One-shot hazard perturbation and analytical policy envelopes
+
+Scale only the scheduled hazard by eta>=0, retaining unscheduled intensity,
+the original augmented tick grid, both regimes, and all stale executions.
+A fixed admissible policy pi may depend on physical time, p, inventory,
+and regime, but must be held fixed while varying eta. The completed-event
+value then has no eta dependence.
+
+Let H(t,u)=integral_t^u h(s) ds, and let B_pi be the conditional expected
+objective given no scheduled event. Let A_pi(u) be the conditional expected
+objective given a scheduled event at u. In defining these payoffs, move the
+scheduled component of the running risk cost to a charge at the event:
+gamma*q_pre^2*rho_s^2*p_pre*(1-p_pre). The compensator identity equates
+its expectation to the original integral of gamma*q^2*eta*h*rho_s^2*p(1-p)
+while pending. This is essential: conditional expectations of the original
+running cost without this rearrangement would themselves depend on eta.
+Diffusion and unscheduled risk charges remain running costs. All conditional
+payoffs are now independent of eta because the scheduled hazard is a
+deterministic function of time.
+
+The exact fixed-policy value in the continuous-time model is
+
+    V_pi(eta) = exp(-eta H(t,T)) B_pi
+              + integral_t^T eta h(u) exp(-eta H(t,u)) A_pi(u) du
+              = B_pi + eta integral_t^T h(u) exp(-eta H(t,u))
+                  [A_pi(u)-B_pi] du.
+
+Thus dependence on eta is a finite-interval Laplace transform, not a new
+nonlinear HJB. In particular the coefficient of eta^m, m>=1, about zero is
+
+    C_m = (-1)^(m-1)/(m-1)! * integral_t^T h(u) H(t,u)^(m-1)
+                                       [A_pi(u)-B_pi] du.
+
+If |A_pi(u)-B_pi|<=M uniformly, |C_m|<=M H(t,T)^m/m!, giving an
+entire fixed-policy extension in eta and an absolute truncation bound
+M sum_{m>k} (|eta| H(t,T))^m/m!. Finite inventory, bounded rewards/rates
+and bounded horizon provide such a bound for the conditional expected
+payoffs here. This does not make the optimized value analytic globally.
+
+At fixed policy and fixed eta, dependence on running risk coefficient gamma
+is exactly affine: V_pi(eta,gamma)=R_pi(eta)-gamma K_pi(eta), holding
+gamma_T fixed. K is the nonnegative expected integrated inventory variance.
+The optimized value is convex and nonincreasing in gamma, as a supremum
+of affine functions with nonpositive slopes; any fixed optimal policy at
+an anchor supplies a global supporting affine lower bound.
+
+### Discrete coefficient recursion and optimality
+
+The implementation uses the original monotone uniform-p finite-difference
+Euler discretization (not spectral diffusion). For frozen policy pi_i at
+each backward step, the affine generator is Q0 V+r0 + eta*h_i*(Q1 V+r1),
+where Q0 includes diffusion, ordinary fills and unscheduled news. Q1 is
+the scheduled transition generator per unit intensity including stale
+fills; r1 includes the associated expected risk cost and markout.
+For anchor eta0 define T_i=I+dt*(Q0+eta0*h_i*Q1).
+Then, expanding V=sum_m (eta-eta0)^m C_m,
+
+    C_0^next = T_i C_0 + dt*(r0+eta0*h_i*r1)
+    C_1^next = T_i C_1 + dt*h_i*(Q1 C_0+r1)
+    C_m^next = T_i C_m + dt*h_i*Q1 C_(m-1), m>=2.
+
+All coefficients have zero terminal data except C0, which has the original
+terminal data. These are linear recurrences; the only nonlinear optimization
+is calculating the anchor policy at each step. The resulting polynomial
+is exact through its full degree <= nt for that fixed discrete policy,
+not an exact evaluation of the continuous-time Laplace integral.
+The completed regime coefficients m>=1 vanish identically (verified).
+The compiled and original anchor updates agreed to about 3.4e-17.
+
+For a finite quote grid and fixed time grid, there are finitely many
+deterministic Markov policies. When Euler transitions are nonnegative
+throughout the parameter range, the exact discrete optimal value at each
+state is the maximum of their polynomials in eta (affine in gamma at fixed
+eta). This is a finite piecewise-polynomial representation; enumerating
+all policies is exponential in the number of state-time decisions and
+is not a practical closed-form solution. The envelope of a subset gives
+a lower bound if each policy is evaluated exactly. A truncated Taylor
+polynomial by itself need not be a lower bound; subtract a valid
+truncation bound or use direct fixed-policy evaluation. In continuous
+time, the supremum over policies need not be analytic even though each
+fixed-policy function is entire. These statements do not rely on a
+claim that all optimal policies remain unique under perturbation.
+
+### Numerical experiments
+
+Reproduce from the simulation directory (Node.js):
+
+```sh
+node semi_analytic_benchmark.mjs 21 400 .005 mild-tick 1 anderson 1e-10 linear 5 linear mild .002 1e-7 '{"anchors":[0,0.5,1],"targets":[0,0.1,0.25,0.5,0.75,1,1.25,2],"order":12,"riskTargets":[0,0.5,1,2]}'
+node semi_analytic_benchmark.mjs 41 400 .005 mild-tick 1 anderson 1e-10 linear 5 linear mild .002 1e-7 '{"anchors":[1],"targets":[0.95,0.99,1,1.01,1.05],"order":8,"riskTargets":[]}'
+```
+
+The experiments independently optimize every target, evaluate each frozen
+anchor policy directly at every target, and compare with successive Taylor
+orders. The target values are for the same discrete Euler grid, not the
+continuum or the archived main calibration. The 21-node experiment takes
+46.686 s including all solves and diagnostics; 41-node local experiment
+32.844 s. These are not single-policy solver timings.
+
+21 nodes, 400 time steps, .005 quote spacing, eta=1 target:
+| Anchor eta0 | Direct fixed policy | Optimal | Policy loss | Order-12 midpoint series error vs fixed |
+|---:|---:|---:|---:|---:|
+| 0 | .201062151 | .329160181 | .128098031 | 6.945e-7 |
+| .5 | .324430494 | .329160181 | .004729687 | 1.646e-11 |
+| 1 | .329160181 | .329160181 | 0 | 0 |
+
+The large failure of the eta=0 expansion is almost entirely policy
+adaptation, not Taylor truncation. At eta=2 the eta=0 12th-order series
+also has a .00504 midpoint truncation error, so 12 terms do not uniformly
+suffice for arbitrarily large changes. A bank of exactly evaluated anchor
+policies at eta=0,.5,1 improves coverage but retains midpoint losses
+.0023431 at eta=.1, .0060857 at eta=.25, .0005992 at eta=.75,
+.0003249 at eta=1.25, and .0033112 at eta=2.
+
+41 nodes, 400 time steps, .005 quotes, expansion about eta0=1:
+the midpoint coefficients C0..C4 are
+.3290107952694, .0135800432641, -.0117046241613,
+.00460718962870, -.000996563154179.
+
+| Target eta | Reoptimized midpoint | Fixed anchor midpoint | Max policy loss across surface |
+|---:|---:|---:|---:|
+| .95 | .328322256377 | .328301949453 | 2.47054e-5 |
+| .99 | .328874374942 | .328873819757 | 1.02849e-6 |
+| 1 | .329010795269 | .329010795269 | roundoff |
+| 1.01 | .329146193759 | .329145429837 | 8.30157e-7 |
+| 1.05 | .329675011033 | .329661105514 | 1.84324e-5 |
+
+Order eight matches the independently evaluated fixed-policy surface to
+4e-16 at all five targets; the actual optimality error is many orders
+larger. This is a useful local response approximation, not the Taylor
+series of the globally reoptimized value beyond the anchor's active region.
+
+At eta=1 and 21 nodes, the risk-scale g=gamma/.30 supporting affine
+function is .329160181367-.019287226190*(g-1) at the midpoint, holding
+terminal penalty fixed. At g=0,.5,2 the reoptimized values are .360195716,
+.340643009,.313524389, versus affine .348447408,.338803794,.309872955.
+All lie above the supporting line, as predicted.
+
+The analysis isolates a globally convergent fixed-policy intensity
+expansion and an exact envelope characterization of the discrete optimum.
+It does not establish a practical finite closed form of the full optimal
+HJB or a globally convergent optimal-value Taylor series. Future work could
+construct a reusable bank of anchor policies with certified gap bounds
+and evaluate its upper envelope using the stored coefficients, or exploit
+the one-shot arrival-time conditional payoff as a reduced-order basis.
+A true computational advantage requires amortizing the coefficient
+construction across many parameter evaluations, which was not benchmarked.
+No original Python or paper edits and no common-environment trading
+evaluation were made.
+
+Results: semi_analytic_perturbation_21.json and
+semi_analytic_perturbation_local_41.json.
