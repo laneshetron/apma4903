@@ -759,7 +759,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    function field(a,tau,t){const u=lift(a,base(tau));return project(generator(u,t,!isSpectral,null,null,null,eta,riskScale));}
    const solveStart=Date.now(),callStart=optimizationCalls,sol=Array(nt+1);let a=new Float64Array(C);
    sol[nt]=terminal.slice();
-   let defectSum=0,maxDefect=0,signedDefectSum=0,projectionDefectMax=0,projectionDefectIntegral=0;
+   let defectSum=0,maxDefect=0,lowerCorrection=0,upperCorrection=0;
    for(let i=nt-1;i>=0;i--){
     const tau=(nt-i-1)*dt;
     if(isSpectral){
@@ -779,8 +779,8 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
     let full;
     if(isSpectral){const W=new Float64Array(S);addP(W,P,prev,1);const U=midpoint(W,(i+.5)*dt,dt,(v,t)=>generator(v,t,false,null,null,null,eta,riskScale));full=new Float64Array(S);addP(full,P,U,1);}
     else full=plus(prev,generator(prev,t,true,null,null,null,eta,riskScale),dt);
-    let defect=0;for(let j=0;j<S;j++)defect=Math.max(defect,Math.abs(u[j]-full[j]));
-    defectSum+=defect;maxDefect=Math.max(maxDefect,defect);
+    let defect=0,lo=Infinity,hi=-Infinity;for(let j=0;j<S;j++){const d=full[j]-u[j];defect=Math.max(defect,Math.abs(d));lo=Math.min(lo,d);hi=Math.max(hi,d);}
+    lowerCorrection+=lo;upperCorrection+=hi;defectSum+=defect;maxDefect=Math.max(maxDefect,defect);
     if(i%validationStride!==0||!reference)continue;
     const v=snapshots[i],pi=new Float64Array(S*2),pj=new Float64Array(S*2);
     const G=generator(v,t,false,pi,null,null,eta,riskScale);generator(u,t,false,pj,null,null,eta,riskScale);
@@ -793,7 +793,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    }
    let policy=null;
    if(evaluatePolicy&&reference){
-    let v=terminal.slice();
+    let v=terminal.slice(),policyGapBound=0;
     for(let i=nt-1;i>=0;i--){
      const pi=new Float64Array(S*2);
      if(isSpectral){
@@ -802,13 +802,13 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
       const midV=Float64Array.from(sol[i],(x,j)=>(x+sol[i+1][j])/2);
       generator(midV,(i+.5)*dt,false,pi,null,null,eta,riskScale);
       const U=midpoint(W,(i+.5)*dt,dt,(v,t)=>generator(v,t,false,null,null,pi,eta,riskScale));v=new Float64Array(S);addP(v,P,U,1);
-     }else{generator(sol[i+1],i*dt,true,pi,null,null,eta,riskScale);v=plus(v,generator(v,i*dt,true,null,null,pi,eta,riskScale),dt);}
+     }else{generator(sol[i+1],i*dt,true,pi,null,null,eta,riskScale);const F=generator(v,i*dt,true,null,null,pi,eta,riskScale),G=generator(v,i*dt,true,null,null,null,eta,riskScale);let gap=0;for(let j=0;j<S;j++)gap=Math.max(gap,G[j]-F[j]);policyGapBound+=dt*gap;v=plus(v,F,dt); }
     }
     let max=0;for(let j=0;j<S;j++)max=Math.max(max,Math.abs(v[j]-ref[j]));
-    policy={value:v[mid],difference:v[mid]-ref[mid],maxSurfaceDifference:max};
+    policy={value:v[mid],difference:v[mid]-ref[mid],maxSurfaceDifference:max,certifiedPolicyGap:!isSpectral?policyGapBound:null};
    }
    const active=2*Array.from({length:B},(_,r)=>Array.from({length:K},(_,d)=>(((isSpectral?pParity[r]:r%2)+d)%2===0?1:0)).reduce((x,y)=>x+y,0)).reduce((x,y)=>x+y,0);
-   results.push({...cfg,activeCoefficients:active,rawStates:S,solveSeconds,solveCalls,value:sol[0][mid],referenceValue:reference?ref[mid]:null,initialMax,rmse:Math.sqrt(sumSq/count),maxError,quoteMatchRate:quoteMatch/quoteCount,withinTickRate:withinTick/quoteCount,meanHamiltonianGap:gapSum/gapCount,maxHamiltonianGap:gapMax,defectSum,maxDefect,certifiedDiscreteBound:!isSpectral?defectSum:null,policy});
+   results.push({...cfg,activeCoefficients:active,rawStates:S,solveSeconds,solveCalls,value:sol[0][mid],referenceValue:reference?ref[mid]:null,initialMax,rmse:Math.sqrt(sumSq/count),maxError,quoteMatchRate:quoteMatch/quoteCount,withinTickRate:withinTick/quoteCount,meanHamiltonianGap:gapSum/gapCount,maxHamiltonianGap:gapMax,defectSum,maxDefect,certifiedDiscreteBound:!isSpectral?defectSum:null,certifiedCorrectionInterval:!isSpectral?[lowerCorrection,upperCorrection]:null,policy});
   }
   return {n,nt,step,L,space,eta,riskScale,referenceSeconds,seconds:(Date.now()-start)/1000,results};
  }
