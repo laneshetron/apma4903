@@ -123,3 +123,110 @@ Holding the action step fixed at .005, the time interval at .01 and slab length 
 Successive differences shrink from 2.8484e-4 to 8.1532e-5 (ratio 3.49; observed order about 1.80). This is evidence of near-second-order spatial refinement for this scalar observable in this range, not a proof or a bound on the entire surface. The fixed action grid still includes probability-dependent crossing thresholds as in the original solver. Time and slab errors remain at fixed quadrature; Richardson extrapolation is only exploratory. A joint study at more resolutions and fixed controls, including common-environment policy evaluation, remains necessary.
 
 Convergence outputs are saved as semi_analytic_convergence_*.json, semi_analytic_uniformized_41.json, semi_analytic_slab_sensitivity_41.json and semi_analytic_spatial_*.json in ../results.
+
+
+## Log-odds spectral diffusion propagator
+
+Use the Doob transform with x=log(p/(1-p)), phi(x)=cosh(x/2).
+For a probability-grid function f with separate endpoint values f(0), f(1), lift
+B(p)=(1-p)f(0)+p f(1). The lift is harmonic. On [-L,L] expand
+w(x)=phi(x)(f(p(x))-B(p(x))) in Dirichlet sine modes, imposing w(+-L)=0.
+The n-2 interior nodes are x_i=-L+2Li/(n-1), i=1,...,n-2; the two
+remaining stored nodes are the actual absorbing probability endpoints, not
+p(+-L). Each sine coefficient evolves by exp(-mu_m h), where
+mu_m=(sigma_scale^2/2)*[(m*pi/(2L))^2+1/4].
+After propagation divide by phi and restore B. The affine lift plus the
+invertible finite sine transform is a direct-sum representation, so the
+resulting finite-dimensional propagator is a semigroup and preserves 1 and p
+exactly in exact arithmetic. Setting the residual to zero at finite L is
+a boundary approximation, not an identity for the original diffusion.
+News continuation values still use piecewise-linear interpolation in p
+(including the tails between the outermost interior node and 0 or 1).
+The benchmark currently constructs dense sine-propagator matrices, not an FFT
+or fast DST implementation.
+
+Example commands (last two optional arguments select spatial representation
+and half-width L):
+```sh
+node semi_analytic_benchmark.mjs 81 100 .005 mild-tick 1 anderson 1e-10 spectral 5
+node semi_analytic_benchmark.mjs 81 200 .005 mild-tick 1 anderson 1e-10 spectral 5
+node semi_analytic_benchmark.mjs 81 100 .005 mild-tick 1 anderson 1e-10 logit-linear 5
+```
+
+The last mode retains exact Gaussian expectations of the piecewise-linear
+basis on the same nonuniform logit-derived probability grid. The default
+linear mode retains the original uniform probability grid.
+The benchmark reports the infinity operator norm of the semigroup defect
+P(dt)^2-P(2dt), maximum absolute row mass and martingale mean errors, maximum
+row negative mass, and relative midpoint variance error against independent
+normal Simpson quadrature. Diagnostics-only runs are available through the
+benchmark function. Timing includes diagnostic construction; the historical
+linear benchmarks predate this extra diagnostic.
+
+| Nodes | Uniform-p linear variance error | Logit-grid linear variance error | Spectral variance error |
+|---:|---:|---:|---:|
+| 41 | +46.3161% | +230.9844% | -0.189301% |
+| 81 | +11.5845% | +71.7434% | -0.040513% |
+| 161 | +2.8961% | +18.0647% | -0.0006681% |
+
+All use dt=.01 and L=5 where applicable. Spectral semigroup defects are
+below 8e-14, versus about .115-.116 for the uniform-p linear matrices
+(maximum over rows, including near-boundary rows). Mass and mean errors are
+near machine precision. Spectral weights need not be nonnegative: maximum
+negative row masses are .0387, .0633 and .00262 at 41, 81 and 161 nodes.
+Thus the spectral method is not a monotone scheme, even though the local
+Hamiltonian remains monotone after uniformization. The latter property
+does not establish global stability or viscosity-solution convergence of the
+spectral time-stepping method.
+
+With an exact finite-dimensional semigroup S_h, the composite-trapezoidal
+mild recurrence is equivalent algebraically to the one-step exponential
+trapezoidal equation
+
+    U_(j+1) = S_h[U_j + h N_j(U_j)/2] + h N_(j+1)(U_(j+1))/2.
+
+This follows by multiplying the previous trapezoidal equation by S_h
+and adding the missing half-weight of the old endpoint and the new
+implicit endpoint. Hence changing the slab partition at fixed dt has no
+effect in exact arithmetic. The 41-node spectral runs with 1 and 10
+intervals/slab agree to 2.36e-10 over the initial surface, as expected
+given the nonlinear residual tolerance. Unlike the linear projection
+scheme, the spectral diffusion step does not repeatedly inject the
+piecewise-linear interpolation variance into the propagator.
+
+| Nodes | Time intervals | L | Slab intervals | Initial value | Seconds |
+|---:|---:|---:|---:|---:|---:|
+| 41 | 100 | 5 | 1 | .328940235024 | 9.269 |
+| 41 | 100 | 5 | 10 | .328940235016 | 8.982 |
+| 81 | 100 | 5 | 1 | .329157040563 | 19.846 |
+| 161 | 100 | 5 | 1 | .329125754400 | 43.169 |
+| 81 | 200 | 5 | 1 | .329156387852 | 34.227 |
+| 81 | 100 | 4 | 1 | .329239298398 | 20.366 |
+| 81 | 100 | 6 | 1 | .329016388878 | 19.501 |
+
+All use action step .005, Anderson iteration, and residual tolerance 1e-10.
+At fixed L=5 the scalar spatial differences shrink from 2.1681e-4 to
+3.1286e-5 (observed order 2.79), but this is not evidence of exponential
+spectral convergence of the HJB: jump interpolation, boundary truncation,
+and active-quote switching remain. Doubling the time resolution at 81 nodes
+changes the initial value by 6.53e-7, although intermediate-time values
+can differ more. The 161-node value is within 1.40e-5 of the archived
+81-node Euler reference; the Euler value is itself discretized and is not
+ground truth. The 81-node spectral and previously recorded linear solver
+agree on all 18 sampled quote pairs. A single timing at 81 nodes gives
+19.846 s vs 22.956 s for the previous accelerated linear method; this
+does not establish a general speedup, especially at matched spatial accuracy.
+
+Increasing L at fixed node count reduces tail truncation but coarsens the
+center grid, so the domain sensitivity above is not a pure truncation
+study. A proper joint study should hold logit spacing fixed while extending
+the domain, and then refine spacing at fixed L. Further work should test
+positive/monotone semigroup alternatives, boundary and entire-surface errors,
+and evaluate policies in the common simulation. Fast DST/FFT implementation
+and a one-step exponential integrator can remove dense matrix construction
+and unnecessary slab sums; neither speedup has been benchmarked here.
+
+Recorded outputs: semi_analytic_spectral_propagators.json,
+semi_analytic_spectral_41.json, semi_analytic_spectral_81.json,
+semi_analytic_spectral_161.json, semi_analytic_spectral_time_81.json,
+and semi_analytic_spectral_domain_81.json.
