@@ -956,3 +956,145 @@ semi_analytic_reduced_basis_local_41.json,
 semi_analytic_reduced_basis_81_holdout.json,
 semi_analytic_reduced_basis_joint_41.json,
 semi_analytic_reduced_evaluator_smoke.json.
+
+
+## Intrusive Galerkin coefficient evolution (no snapshot fitting)
+
+In backward time tau=T-t, write the HJB as V'=D_full V+N(t,V).
+Use the freely diffused terminal lift B(tau)=S_tau G, where S is the
+finite-dimensional Doob sine semigroup (including affine endpoint
+modes). This is exact for that finite spectral discretization, not for
+the untruncated continuous-state diffusion. Retain the full terminal
+lift, including its high probability modes, and represent the correction
+as E a(tau), with a(0)=0. E contains the constant and affine probability
+modes and M low Doob sine modes, tensorized with K=degree+1 discrete
+orthonormal inventory polynomials. Odd joint reflection parity is
+omitted. Separate both event regimes. The projection P is the left
+inverse of E on its retained space: first subtract the affine endpoint
+lift and apply the discrete sine transform in weighted log-odds
+coordinates, then project inventory by discrete orthogonal products.
+This is a modal/Petrov-Galerkin reduction on the full collocation grid.
+It is not a continuum orthogonal Galerkin convergence theorem.
+
+D_full E = -E diag(mu), where mu=0 for the two harmonic modes and
+mu_m=alpha^2/2*((m*pi/(2L))^2+1/4) for sine modes. Since B'=D_full B,
+
+    a' = -diag(mu) a + P N(T-tau,B(tau)+E a),
+    a(0)=0.
+
+In particular each coefficient obeys the exact reduced-system integral
+equation a_j(tau)=integral_0^tau exp(-mu_j*(tau-u)) F_j(u,a(u)) du.
+N remains the original joint optimized Hamiltonian; news is interpolated
+linearly on the reference probability nodes, all bounded tick actions,
+stale fills, risk, and hazard are retained. No reference snapshot is
+used for coefficient construction. The reference solve is optional
+and only used for validation. This still solves a nonlinear system
+numerically, not a finite closed form.
+
+Use exponential midpoint:
+    a_half=exp(-h*mu/2)*a + phi(mu,h/2)*F(tau,a)
+    a_next=exp(-h*mu)*a + phi(mu,h)*F(tau+h/2,a_half)
+where phi(mu,h)=(1-exp(-mu*h))/mu, with phi(0,h)=h.
+This is second-order consistent for smooth finite-dimensional fields;
+active-set switches and truncation prevent a general second-order
+convergence claim. The reference is spectral Strang split RK2, so
+the error measured against it includes a difference in time integrators.
+Each step requires two optimized Hamiltonian evaluations on the full
+collocation grid plus reconstruction and projection; thus the prototype
+has fewer unknowns but does not yet reduce the number of Hamiltonian
+state evaluations. The implementation uses dense loops and is slower
+than the reference. A genuinely reduced online solver would require
+hyper-reduction or sparse quadrature/collocation.
+
+### Direct spectral reduced system: results
+
+L=5, 100 time intervals, quote spacing .005, eta=1, gamma=.30.
+Number of active coefficients counts only joint even parity terms across
+two regimes. The raw state counts include the reflection redundancy
+of the reference. The freely propagated terminal lift is not counted
+as an evolving coefficient. Diagnostics sample every tenth time step.
+
+| Nodes | Sine modes | Inventory degree | Active coefficients | Initial value | Sampled value RMSE | Exact quote match | Solve seconds |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 41 | 8 | 2 | 30 | .331547046 | .00633142 | 63.402% | 2.827 |
+| 41 | 16 | 4 | 90 | .322485775 | .00166672 | 87.524% | 3.000 |
+| 41 | 24 | 6 | 182 | .327868695 | .000417955 | 97.768% | 3.199 |
+| 41 | 32 | 8 | 306 | .328699630 | .000118389 | 99.598% | 3.430 |
+| 81 | 24 | 6 | 182 | .327896822 | .000564587 | 97.370% | 6.444 |
+| 81 | 32 | 8 | 306 | .328729793 | .000240933 | 99.346% | 7.138 |
+| 81 | 48 | 10 | 550 | .329057576 | .000076322 | 99.877% | 8.158 |
+
+41-node reference .328953225018 in 2.659s; 81-node reference
+.329168267613 in 5.813s. All reduced solves use 200 optimized
+Hamiltonian calls, excluding validation. At 81 nodes the 306-mode
+initial surface max error is .000800049 and the 550-mode initial
+surface max error .000161636. The latter matches all sampled quotes
+within .005. For the 182/306/550 coefficient systems, re-evaluating
+the full-horizon policy selected from the average of adjacent reduced
+value endpoints at each midpoint yields initial objectives
+.329142004004, .329166942867, .329168310207 respectively; differences
+from the reference are -2.62636e-5, -1.32475e-6, +4.25941e-8.
+Full initial-surface policy differences are 2.62636e-5, 4.64044e-6,
+1.47941e-7. These are signed spectral policy evaluations using frozen
+midpoint decisions, not rigorous lower bounds or Monte Carlo estimates.
+A slight positive difference is consistent with different numerical
+time/policy staging and signed weights. All timings single JS runs.
+
+### Monotone finite-difference residual certificate
+
+A separate uniform-p projected Euler implementation uses orthonormal
+discrete probability polynomials of degree M+1 (M+2 basis functions)
+and the same inventory basis, with static terminal lift. It projects
+the entire FD Bellman field rather than treating diffusion diagonally.
+This is a control experiment to obtain rigorous discrete comparison
+bounds, not a claim about the signed spectral method.
+
+Let T_i be the original full-grid monotone Euler Bellman map at step i,
+and let u_i be the reconstructed reduced value. Define
+    d_i = T_i(u_(i+1))-u_i.
+Under the CFL condition, T_i is monotone and translation equivariant.
+With exact terminal data, induction yields
+    u_0 + sum_i min_j d_ij <= V*_0 <= u_0 + sum_i max_j d_ij
+componentwise, and
+    ||V*_0-u_0||_inf <= sum_i ||d_i||_inf.
+This does not need an independent reference solution for its validity.
+Bounds concern the discrete Euler model only, in exact arithmetic.
+
+For the exactly re-evaluated discrete greedy policy pi chosen from the
+reduced value, W_i=T_i^pi(W_(i+1)), the same argument gives
+    0 <= V*_0-W_0 <= sum_i max_j [T_i(W_(i+1))-W_i]_j.
+This is an a posteriori bound on objective loss of the actual policy,
+not the absolute value surrogate. It requires full-grid policy
+evaluation and Bellman gaps; not an inexpensive online certificate.
+The reported values are numerical evaluations of exact-arithmetic
+bounds, not interval-arithmetic certificates of floating-point error.
+
+21 nodes, 400 Euler steps, eta=g=1, .005 quote spacing:
+| Active coefficients | Initial value | Actual max initial value error | Residual bound | Re-evaluated policy midpoint | Policy gap bound |
+|---:|---:|---:|---:|---:|---:|
+| 50 | .323437216799 | .0107554984 | .0484395009 | .329021227558 | .00456948039 |
+| 144 | .329115458883 | .0000969613 | .0125108165 | .329156568605 | .000209026787 |
+| 232 (full symmetric) | .329160181367 | 3.22e-15 | 1.98e-12 | .329160181367 | not recorded |
+
+Reference midpoint .3291601813666965. Full symmetric rank reproduces
+the original solver to roundoff, confirming projection and evolution
+implementation. For 144 coefficients the actual max policy loss is
+3.613e-6; the gap certificate is conservative but ~60x tighter than
+the absolute value residual bound. The one-sided value correction
+interval for this rank is [-.0114239091,.0123794635].
+Spectral defect sums are recorded only as diagnostics, as the signed
+propagator is not a monotone Bellman map.
+
+### Reproduce
+```sh
+node semi_analytic_benchmark.mjs 81 100 .005 mild-tick 1 anderson 1e-10 spectral 5 linear mild .002 1e-7 null null '{"configs":[{"pModes":24,"qDegree":6},{"pModes":32,"qDegree":8},{"pModes":48,"qDegree":10}],"validationStride":10,"evaluatePolicy":true}'
+node semi_analytic_benchmark.mjs 21 400 .005 mild-tick 1 anderson 1e-10 linear 5 linear mild .002 1e-7 null null '{"configs":[{"pModes":8,"qDegree":4},{"pModes":14,"qDegree":8},{"pModes":19,"qDegree":10}],"validationStride":40,"evaluatePolicy":true}'
+```
+Set reference:false and evaluatePolicy:false to solve and compute
+the residual without running the full optimized reference. Reference
+comparison statistics are then unavailable. No trained coefficient
+file exported in this experiment. No original Python/paper edits or
+common-environment Monte Carlo evaluation. Results recorded in
+semi_analytic_galerkin_41.json, semi_analytic_galerkin_81.json,
+semi_analytic_galerkin_fd_21.json and
+semi_analytic_galerkin_certificates_21.json.
