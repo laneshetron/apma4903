@@ -495,17 +495,18 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
  // Tensor Chebyshev regression for the reoptimized value (not a
  // fixed-policy envelope). All reference surfaces use the same spectral
  // split-RK2 discretization; held-out time nodes and parameters are tested.
- function reducedExperiment({trainEta=[.5,.75,1,1.25,1.5],testEta=[.625,.875,1.125,1.375],configs=[{pDegree:10,qDegree:4,tDegree:5},{pDegree:16,qDegree:6,tDegree:7},{pDegree:20,qDegree:10,tDegree:9}],panels=[0,.25,.45,.55,.65,.75,.85,1],validationStride=5,artifact=false}={}){
+ function reducedExperiment({trainEta=[.5,.75,1,1.25,1.5],testEta=[.625,.875,1.125,1.375],trainRisk=[1],testParams=null,evaluatePolicy=false,configs=[{pDegree:10,qDegree:4,tDegree:5},{pDegree:16,qDegree:6,tDegree:7},{pDegree:20,qDegree:10,tDegree:9}],panels=[0,.25,.45,.55,.65,.75,.85,1],validationStride=5,artifact=false}={}){
   if(space!=="spectral"||news!=="linear"||mode!=="mild-tick")throw Error("Reduced basis requires spectral diffusion, linear news and tick actions");
   if(trainEta.length<2||panels[0]!==0||panels.at(-1)!==1)throw Error("Invalid reduced basis parameters");
-  const P=propagator(dt/2), solve=(eta)=>{
+  const P=propagator(dt/2), solve=([eta,risk])=>{
    const snapshots=Array(nt+1);let v=terminal.slice();snapshots[nt]=v;
    for(let i=nt-1;i>=0;i--){const t=(i+.5)*dt,W=new Float64Array(S);addP(W,P,v,1);
-    const U=midpoint(W,t,dt,(v,t)=>generator(v,t,false,null,null,null,eta));
+    const U=midpoint(W,t,dt,(v,t)=>generator(v,t,false,null,null,null,eta,risk));
     v=new Float64Array(S);addP(v,P,U,1);snapshots[i]=v;
    }return snapshots;
   };
-  const refStart=Date.now(),train=trainEta.map(solve),tests=testEta.map(solve),referenceSeconds=(Date.now()-refStart)/1000;
+  const trainParams=trainRisk.flatMap(r=>trainEta.map(e=>[e,r])),heldParams=testParams||testEta.map(e=>[e,1]);
+  const refStart=Date.now(),train=trainParams.map(solve),tests=heldParams.map(solve),referenceSeconds=(Date.now()-refStart)/1000;
   const cheb=(x,d)=>{const a=new Float64Array(d+1);a[0]=1;if(d)a[1]=x;for(let j=2;j<=d;j++)a[j]=2*x*a[j-1]-a[j-2];return a;};
   // QR-based least squares map, reorthogonalized. Columns are Chebyshev
   // polynomials evaluated at training nodes. Avoid normal equations.
@@ -522,7 +523,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    return W;
   }
   const ea=trainEta[0],eb=trainEta.at(-1),ex=e=>2*(e-ea)/(eb-ea)-1;
-  const ew=fitMap(trainEta.map(ex),trainEta.length-1);
+  const ew=fitMap(trainEta.map(ex),trainEta.length-1),ra=trainRisk[0],rb=trainRisk.at(-1),rx=r=>ra===rb?0:2*(r-ra)/(rb-ra)-1,rw=fitMap(trainRisk.map(rx),trainRisk.length-1),RC=trainRisk.length;
   // Use all inventory states; p holdout is a separate regression test.
   const configsOut=[];
   for(const cfg of configs){
@@ -566,14 +567,16 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
     const left=panels[b],right=panels[b+1],tx=t=>2*(t-left)/(right-left)-1;
     const ti=Array.from({length:nt+1},(_,i)=>i).filter(i=>i%2===0&&i*dt>=left-1e-10&&i*dt<=right+1e-10);
     const tw=fitMap(ti.map(i=>tx(i*dt)),td);
-    const coeff=new Float64Array(2*EC*TC*BC);
+    const coeff=new Float64Array(2*RC*EC*TC*BC);
     // Completed regime is independent of eta; keep only its constant term.
-    for(let e=0;e<trainEta.length;e++){
-     const samples=ti.map(i=>project(train[e][i]));
+    for(let e=0;e<trainParams.length;e++){
+     const ei=e%EC,ri=Math.floor(e/EC),samples=ti.map(i=>project(train[e][i]));
      for(let s=0;s<2;s++)for(let l=0;l<TC;l++)for(let k=0;k<BC;k++){
       let v=0;for(let j=0;j<ti.length;j++)v+=tw[l][j]*samples[j][s*BC+k];
-      if(s===1){if(e===0)coeff[((s*EC)*TC+l)*BC+k]=v;}
-      else for(let m=0;m<EC;m++)coeff[((s*EC+m)*TC+l)*BC+k]+=ew[m][e]*v;
+      for(let g=0;g<RC;g++){
+       if(s===1){if(ei===0)coeff[(((s*RC+g)*EC)*TC+l)*BC+k]+=rw[g][ri]*v;}
+       else for(let m=0;m<EC;m++)coeff[(((s*RC+g)*EC+m)*TC+l)*BC+k]+=rw[g][ri]*ew[m][ei]*v;
+      }
      }
     }blocks.push({left,right,coeff});
    }
@@ -581,7 +584,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    // time panel. Average two traces at shared knots; enforce zero lift
    // residual at maturity. This adds no basis functions.
    if(cfg.continuousTime){
-    for(let m=0;m<2*EC;m++)for(let k=0;k<BC;k++){
+    for(let m=0;m<2*RC*EC;m++)for(let k=0;k<BC;k++){
      const traces=blocks.map(b=>{
       let a=0,z=0;for(let l=0;l<TC;l++){const v=b.coeff[(m*TC+l)*BC+k];a+=l%2?-v:v;z+=v;}return [a,z];
      });
@@ -592,30 +595,30 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
      }
     }
    }
-   const coefficients=(t,eta)=>{
-    const b=blocks.find(b=>t<=b.right+1e-12)||blocks.at(-1),tb=cheb(2*(t-b.left)/(b.right-b.left)-1,td),eb=cheb(ex(eta),ed),out=new Float64Array(2*BC);
-    for(let s=0;s<2;s++)for(let m=0;m<(s===1?1:EC);m++)for(let l=0;l<TC;l++)for(let k=0;k<BC;k++)out[s*BC+k]+=eb[m]*tb[l]*b.coeff[((s*EC+m)*TC+l)*BC+k];
+   const coefficients=(t,eta,risk=1)=>{
+    const b=blocks.find(b=>t<=b.right+1e-12)||blocks.at(-1),tb=cheb(2*(t-b.left)/(b.right-b.left)-1,td),eb=cheb(ex(eta),ed),gb=cheb(rx(risk),RC-1),out=new Float64Array(2*BC);
+    for(let s=0;s<2;s++)for(let g=0;g<RC;g++)for(let m=0;m<(s===1?1:EC);m++)for(let l=0;l<TC;l++)for(let k=0;k<BC;k++)out[s*BC+k]+=gb[g]*eb[m]*tb[l]*b.coeff[(((s*RC+g)*EC+m)*TC+l)*BC+k];
     return out;
    };
-   function surface(t,eta){
+   function surface(t,eta,risk=1){
     if(t===1)return terminal.slice();
-    const c=coefficients(t,eta),out=terminal.slice();
+    const c=coefficients(t,eta,risk),out=terminal.slice();
     for(let s=0;s<2;s++)for(let i=0;i<n;i++)for(let q=0;q<Q;q++){let a=0;for(let r=0;r<PC;r++)for(let d=0;d<QC;d++)a+=c[s*BC+r*QC+d]*pq[i][r]*qq[q][d];out[idx(s,i,q)]+=a;}
     return out;
    }
    const fitSeconds=(Date.now()-fitStart)/1000;
-   function validate(data,etas,heldEta){
+   function validate(data,params,heldEta){
     let count=0,sq=0,max=0,centralMax=0,heldPMax=0,quoteCount=0,quoteMatch=0,quoteWithinTick=0,quoteSq=0,gapSum=0,gapMax=0,gapCount=0,maxInitial=0,midInitialMax=0,terminalLimitMax=0,perEta=[];
-    for(let e=0;e<etas.length;e++){
-     let er={eta:etas[e],max:0,sq:0,count:0,quoteCount:0,quoteMatch:0,gapMax:0,initial:null};
+    for(let e=0;e<params.length;e++){
+     const [eta,risk]=params[e];let er={eta,riskScale:risk,max:0,sq:0,count:0,quoteCount:0,quoteMatch:0,gapMax:0,initial:null};
      for(let i=0;i<=nt;i++){
       // Odd time indices are genuine held-out training time samples.
       if(!heldEta&&i!==0&&i!==nt&&i%2===0)continue;
       if(i!==0&&i!==nt&&i%validationStride!==0)continue;
-      const t=i*dt,V=data[e][i],U=surface(t,etas[e]),refPolicy=new Float64Array(S*2),newPolicy=new Float64Array(S*2);
-      const G=generator(V,t,false,refPolicy,null,null,etas[e]);
-      generator(U,t,false,newPolicy,null,null,etas[e]);
-      const F=generator(V,t,false,null,null,newPolicy,etas[e]);
+      const t=i*dt,V=data[e][i],U=surface(t,eta,risk),refPolicy=new Float64Array(S*2),newPolicy=new Float64Array(S*2);
+      const G=generator(V,t,false,refPolicy,null,null,eta,risk);
+      generator(U,t,false,newPolicy,null,null,eta,risk);
+      const F=generator(V,t,false,null,null,newPolicy,eta,risk);
       for(let j=0;j<S;j++){
        const d=U[j]-V[j],ip=Math.floor(j/Q)%n;count++;sq+=d*d;max=Math.max(max,Math.abs(d));er.count++;er.sq+=d*d;er.max=Math.max(er.max,Math.abs(d));
        if(p[ip]>=.1&&p[ip]<=.9)centralMax=Math.max(centralMax,Math.abs(d));
@@ -636,17 +639,42 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    }
    // Check panel jumps and the limit at maturity (terminal value itself exact).
    let panelJump=0,terminalLimit=0;
-   for(const e of [...trainEta,...testEta]){
-    for(const t of panels.slice(1,-1)){const a=surface(t-1e-9,e),b=surface(t+1e-9,e);for(let j=0;j<S;j++)panelJump=Math.max(panelJump,Math.abs(a[j]-b[j]));}
-    const a=surface(1-1e-9,e);for(let j=0;j<S;j++)terminalLimit=Math.max(terminalLimit,Math.abs(a[j]-terminal[j]));
+   for(const [e,risk] of [...trainParams,...heldParams]){
+    for(const t of panels.slice(1,-1)){const a=surface(t-1e-9,e,risk),b=surface(t+1e-9,e,risk);for(let j=0;j<S;j++)panelJump=Math.max(panelJump,Math.abs(a[j]-b[j]));}
+    const a=surface(1-1e-9,e,risk);for(let j=0;j<S;j++)terminalLimit=Math.max(terminalLimit,Math.abs(a[j]-terminal[j]));
    }
    const pairs=Array.from({length:PC},(_,a)=>Array.from({length:QC},(_,b)=>(parity[a]+b)%2===0?1:0).reduce((a,b)=>a+b,0)).reduce((a,b)=>a+b,0);
-   const coefficientCount=blocks.length*(EC+1)*TC*pairs;
-   const result={...cfg,pBasisCount:PC,fitSeconds,coefficientCount,rawCount:trainEta.length*(nt+1)*S,compression:trainEta.length*(nt+1)*S/coefficientCount,panelJump,terminalLimit,train:validate(train,trainEta,false),test:validate(tests,testEta,true)};
-   if(artifact)result.model={panels,trainEta,config:cfg,blocks:blocks.map(b=>({...b,coeff:Array.from(b.coeff)}))};
+   const coefficientCount=blocks.length*RC*(EC+1)*TC*pairs;
+   const result={...cfg,pBasisCount:PC,fitSeconds,coefficientCount,rawCount:trainParams.length*(nt+1)*S,compression:trainParams.length*(nt+1)*S/coefficientCount,panelJump,terminalLimit,train:validate(train,trainParams,false),test:validate(tests,heldParams,true)};
+   if(evaluatePolicy){
+    // Reintegrate under a policy obtained solely from the analytical
+    // surrogate at each midpoint. No reoptimization against its actual
+    // evolving value. This is same-grid spectral policy evaluation,
+    // not a certified lower bound (signed diffusion).
+    result.policyEvaluation=heldParams.map(([eta,risk],e)=>{
+     let v=terminal.slice();
+     for(let i=nt-1;i>=0;i--){
+      const t=(i+.5)*dt,W=new Float64Array(S);addP(W,P,v,1);
+      const policy=new Float64Array(S*2);generator(surface(t,eta,risk),t,false,policy,null,null,eta,risk);
+      const U=midpoint(W,t,dt,(v,t)=>generator(v,t,false,null,null,policy,eta,risk));
+      v=new Float64Array(S);addP(v,P,U,1);
+     }
+     const ref=tests[e][0],j=idx(0,n>>1,5);let max=0;
+     for(let k=0;k<S;k++)max=Math.max(max,Math.abs(v[k]-ref[k]));
+     return {eta,riskScale:risk,reference:ref[j],policyValue:v[j],difference:v[j]-ref[j],maxSurfaceDifference:max};
+    });
+   }
+   if(artifact){
+    // Pack only parity-compatible coefficients and no redundant eta terms.
+    const active=[];for(let a=0;a<PC;a++)for(let d=0;d<QC;d++)if((parity[a]+d)%2===0)active.push(a*QC+d);
+    result.model={panels,trainEta,trainRisk,L,config:cfg,pBasisCount:PC,active,blocks:blocks.map(b=>{
+     const packed=[];for(let s=0;s<2;s++)for(let g=0;g<RC;g++)for(let m=0;m<(s===1?1:EC);m++)for(let l=0;l<TC;l++)for(const k of active)packed.push(b.coeff[(((s*RC+g)*EC+m)*TC+l)*BC+k]);
+     return {left:b.left,right:b.right,coeff:packed};
+    })};
+   }
    configsOut.push(result);
   }
-  return {n,nt,step,L,trainEta,testEta,panels,referenceSeconds,seconds:(Date.now()-start)/1000,configs:configsOut};
+  return {n,nt,step,L,trainEta,testEta,trainRisk,heldParams,panels,referenceSeconds,seconds:(Date.now()-start)/1000,configs:configsOut};
  }
  if(reducedProbe)return reducedExperiment(reducedProbe);
  let V=terminal.slice(),iterations=0,maxIterationDifference=0,maxResidual=0,maxNodeIterations=0; const slabStats=[];
