@@ -1,0 +1,67 @@
+{
+  "n": 21,
+  "nt": 100,
+  "coefficientCount": 9600,
+  "packedCount": 9600,
+  "expected": 0.3267339735714131,
+  "actual": 0.3267339735714131,
+  "symmetryError": 1.6653345369377348e-16,
+  "examples": [
+    {
+      "t": 0,
+      "value": 0.3267339735714131,
+      "quotes": {
+        "bidDistance": 0.06,
+        "askDistance": 0.06,
+        "bid": 0.44,
+        "ask": 0.56
+      }
+    },
+    {
+      "t": 0.5,
+      "value": 0.14828660754363807,
+      "quotes": {
+        "bidDistance": 0.075,
+        "askDistance": 0.075,
+        "bid": 0.425,
+        "ask": 0.575
+      }
+    },
+    {
+      "t": 0.65,
+      "value": 0.10846391287681818,
+      "quotes": {
+        "bidDistance": 0.25,
+        "askDistance": 0.25,
+        "bid": 0.25,
+        "ask": 0.75
+      }
+    },
+    {
+      "t": 0.9,
+      "value": 0.0391390874264069,
+      "quotes": {
+        "bidDistance": 0.055,
+        "askDistance": 0.055,
+        "bid": 0.445,
+        "ask": 0.555
+      }
+    },
+    {
+      "t": 1,
+      "value": 0,
+      "quotes": {
+        "bidDistance": 0.055,
+        "askDistance": 0.055,
+        "bid": 0.445,
+        "ask": 0.555
+      }
+    }
+  ],
+  "pointEvaluations": 10000,
+  "pointMs": 64,
+  "prepareAndEvaluateCalls": 1000,
+  "prepareMs": 145,
+  "checksum": 3453.780660720601,
+  "notes": "Small exported model smoke test, timings same JS runtime, direct off-grid quotes examples only, not accuracy benchmark."
+}
