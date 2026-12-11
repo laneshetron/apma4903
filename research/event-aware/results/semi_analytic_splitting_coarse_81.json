@@ -1,0 +1,1073 @@
+[
+  {
+    "nt": 5,
+    "scheme": "split-rk2",
+    "error": "Error: split instability at 0"
+  },
+  {
+    "n": 81,
+    "nt": 5,
+    "step": 0.005,
+    "mode": "mild-tick",
+    "slab": 1,
+    "iteration": "anderson",
+    "tol": 1e-10,
+    "space": "spectral",
+    "L": 5,
+    "news": "linear",
+    "scheme": "split-defect",
+    "diagnostic": {
+      "semigroupError": 5.774151153184905e-15,
+      "massError": 8.881784197001252e-16,
+      "meanError": 5.551115123125783e-16,
+      "negativeMass": 2.735523169235108e-11,
+      "midpointVariance": 0.004421322913156056,
+      "exactVariance": 0.004421322913156167,
+      "relativeVarianceError": -2.5091040356528538e-14,
+      "centerSpacing": 0.03120937337375629
+    },
+    "newsDiagnostic": {
+      "massError": 0,
+      "meanError": 1.1102230246251565e-16,
+      "negativeMass": 0,
+      "maxQuadraticError": 0.00024262583500009316,
+      "maxCentralQuadraticError": 0.00023657556577963423,
+      "maxBasisError": 0.0057876344639497855,
+      "maxKernelVarianceError": 0.0002265476288619752,
+      "maxCentralKernelVarianceError": 0.0002265476288619752,
+      "midpointVarianceErrors": [
+        0.040275134019906705,
+        0.0014895493966040618
+      ],
+      "tailRows": 12
+    },
+    "generatorCalls": 12,
+    "optimizationCalls": 12,
+    "fixedPolicyCalls": 0,
+    "ordinaryFlowCalls": 10,
+    "maxResidual": 0,
+    "maxNodeIterations": 0,
+    "value": 0.352863224669944,
+    "seconds": 0.408,
+    "iterations": 0,
+    "maxIterationDifference": 0,
+    "slices": [
+      {
+        "t": 0,
+        "value": 0.352863224669944,
+        "quotes": [
+          [
+            0.035,
+            0.08
+          ],
+          [
+            0.06,
+            0.06
+          ],
+          [
+            0.08,
+            0.035
+          ]
+        ]
+      },
+      {
+        "t": 0.6000000000000001,
+        "value": 0.1719946375226403,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "n": 81,
+    "nt": 5,
+    "step": 0.005,
+    "mode": "mild-tick",
+    "slab": 1,
+    "iteration": "anderson",
+    "tol": 1e-10,
+    "space": "spectral",
+    "L": 5,
+    "news": "linear",
+    "scheme": "split-policy",
+    "diagnostic": {
+      "semigroupError": 5.774151153184905e-15,
+      "massError": 8.881784197001252e-16,
+      "meanError": 5.551115123125783e-16,
+      "negativeMass": 2.735523169235108e-11,
+      "midpointVariance": 0.004421322913156056,
+      "exactVariance": 0.004421322913156167,
+      "relativeVarianceError": -2.5091040356528538e-14,
+      "centerSpacing": 0.03120937337375629
+    },
+    "newsDiagnostic": {
+      "massError": 0,
+      "meanError": 1.1102230246251565e-16,
+      "negativeMass": 0,
+      "maxQuadraticError": 0.00024262583500009316,
+      "maxCentralQuadraticError": 0.00023657556577963423,
+      "maxBasisError": 0.0057876344639497855,
+      "maxKernelVarianceError": 0.0002265476288619752,
+      "maxCentralKernelVarianceError": 0.0002265476288619752,
+      "midpointVarianceErrors": [
+        0.040275134019906705,
+        0.0014895493966040618
+      ],
+      "tailRows": 12
+    },
+    "generatorCalls": 173,
+    "optimizationCalls": 12,
+    "fixedPolicyCalls": 161,
+    "ordinaryFlowCalls": 0,
+    "maxResidual": 0,
+    "maxNodeIterations": 0,
+    "value": 0.3157447790115327,
+    "seconds": 0.925,
+    "iterations": 0,
+    "maxIterationDifference": 0,
+    "slices": [
+      {
+        "t": 0,
+        "value": 0.3157447790115327,
+        "quotes": [
+          [
+            0.035,
+            0.08
+          ],
+          [
+            0.06,
+            0.06
+          ],
+          [
+            0.08,
+            0.035
+          ]
+        ]
+      },
+      {
+        "t": 0.6000000000000001,
+        "value": 0.13065560743792415,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "n": 81,
+    "nt": 10,
+    "step": 0.005,
+    "mode": "mild-tick",
+    "slab": 1,
+    "iteration": "anderson",
+    "tol": 1e-10,
+    "space": "spectral",
+    "L": 5,
+    "news": "linear",
+    "scheme": "split-rk2",
+    "diagnostic": {
+      "semigroupError": 1.1086266461180565e-14,
+      "massError": 8.881784197001252e-16,
+      "meanError": 6.661338147750939e-16,
+      "negativeMass": 0.000002677408183570468,
+      "midpointVariance": 0.0022300468265303852,
+      "exactVariance": 0.0022300468573080434,
+      "relativeVarianceError": -1.3801350395858947e-8,
+      "centerSpacing": 0.03120937337375629
+    },
+    "newsDiagnostic": {
+      "massError": 0,
+      "meanError": 1.1102230246251565e-16,
+      "negativeMass": 0,
+      "maxQuadraticError": 0.00024262583500009316,
+      "maxCentralQuadraticError": 0.00023657556577963423,
+      "maxBasisError": 0.0057876344639497855,
+      "maxKernelVarianceError": 0.0002265476288619752,
+      "maxCentralKernelVarianceError": 0.0002265476288619752,
+      "midpointVarianceErrors": [
+        0.040275134019906705,
+        0.0014895493966040618
+      ],
+      "tailRows": 12
+    },
+    "generatorCalls": 25,
+    "optimizationCalls": 25,
+    "fixedPolicyCalls": 0,
+    "ordinaryFlowCalls": 0,
+    "maxResidual": 0,
+    "maxNodeIterations": 0,
+    "value": 0.33245401129949376,
+    "seconds": 0.677,
+    "iterations": 0,
+    "maxIterationDifference": 0,
+    "slices": [
+      {
+        "t": 0,
+        "value": 0.33245401129949376,
+        "quotes": [
+          [
+            0.035,
+            0.08
+          ],
+          [
+            0.06,
+            0.06
+          ],
+          [
+            0.08,
+            0.035
+          ]
+        ]
+      },
+      {
+        "t": 0.5,
+        "value": 0.1556714243859653,
+        "quotes": [
+          [
+            0,
+            0.25
+          ],
+          [
+            0.085,
+            0.085
+          ],
+          [
+            0.25,
+            0
+          ]
+        ]
+      },
+      {
+        "t": 0.6000000000000001,
+        "value": 0.13215779386541499,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.7000000000000001,
+        "value": 0.08961237392536378,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.9,
+        "value": 0.03929293408699489,
+        "quotes": [
+          [
+            0.035,
+            0.075
+          ],
+          [
+            0.055,
+            0.055
+          ],
+          [
+            0.075,
+            0.035
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "n": 81,
+    "nt": 10,
+    "step": 0.005,
+    "mode": "mild-tick",
+    "slab": 1,
+    "iteration": "anderson",
+    "tol": 1e-10,
+    "space": "spectral",
+    "L": 5,
+    "news": "linear",
+    "scheme": "split-defect",
+    "diagnostic": {
+      "semigroupError": 1.1086266461180565e-14,
+      "massError": 8.881784197001252e-16,
+      "meanError": 6.661338147750939e-16,
+      "negativeMass": 0.000002677408183570468,
+      "midpointVariance": 0.0022300468265303852,
+      "exactVariance": 0.0022300468573080434,
+      "relativeVarianceError": -1.3801350395858947e-8,
+      "centerSpacing": 0.03120937337375629
+    },
+    "newsDiagnostic": {
+      "massError": 0,
+      "meanError": 1.1102230246251565e-16,
+      "negativeMass": 0,
+      "maxQuadraticError": 0.00024262583500009316,
+      "maxCentralQuadraticError": 0.00023657556577963423,
+      "maxBasisError": 0.0057876344639497855,
+      "maxKernelVarianceError": 0.0002265476288619752,
+      "maxCentralKernelVarianceError": 0.0002265476288619752,
+      "midpointVarianceErrors": [
+        0.040275134019906705,
+        0.0014895493966040618
+      ],
+      "tailRows": 12
+    },
+    "generatorCalls": 25,
+    "optimizationCalls": 25,
+    "fixedPolicyCalls": 0,
+    "ordinaryFlowCalls": 20,
+    "maxResidual": 0,
+    "maxNodeIterations": 0,
+    "value": 0.332551633020322,
+    "seconds": 0.706,
+    "iterations": 0,
+    "maxIterationDifference": 0,
+    "slices": [
+      {
+        "t": 0,
+        "value": 0.332551633020322,
+        "quotes": [
+          [
+            0.035,
+            0.08
+          ],
+          [
+            0.06,
+            0.06
+          ],
+          [
+            0.08,
+            0.035
+          ]
+        ]
+      },
+      {
+        "t": 0.5,
+        "value": 0.15612569520646824,
+        "quotes": [
+          [
+            0,
+            0.25
+          ],
+          [
+            0.085,
+            0.085
+          ],
+          [
+            0.25,
+            0
+          ]
+        ]
+      },
+      {
+        "t": 0.6000000000000001,
+        "value": 0.13306578880058725,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.7000000000000001,
+        "value": 0.09016252222972684,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.9,
+        "value": 0.03927723243793105,
+        "quotes": [
+          [
+            0.035,
+            0.075
+          ],
+          [
+            0.055,
+            0.055
+          ],
+          [
+            0.075,
+            0.035
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "n": 81,
+    "nt": 10,
+    "step": 0.005,
+    "mode": "mild-tick",
+    "slab": 1,
+    "iteration": "anderson",
+    "tol": 1e-10,
+    "space": "spectral",
+    "L": 5,
+    "news": "linear",
+    "scheme": "split-policy",
+    "diagnostic": {
+      "semigroupError": 1.1086266461180565e-14,
+      "massError": 8.881784197001252e-16,
+      "meanError": 6.661338147750939e-16,
+      "negativeMass": 0.000002677408183570468,
+      "midpointVariance": 0.0022300468265303852,
+      "exactVariance": 0.0022300468573080434,
+      "relativeVarianceError": -1.3801350395858947e-8,
+      "centerSpacing": 0.03120937337375629
+    },
+    "newsDiagnostic": {
+      "massError": 0,
+      "meanError": 1.1102230246251565e-16,
+      "negativeMass": 0,
+      "maxQuadraticError": 0.00024262583500009316,
+      "maxCentralQuadraticError": 0.00023657556577963423,
+      "maxBasisError": 0.0057876344639497855,
+      "maxKernelVarianceError": 0.0002265476288619752,
+      "maxCentralKernelVarianceError": 0.0002265476288619752,
+      "midpointVarianceErrors": [
+        0.040275134019906705,
+        0.0014895493966040618
+      ],
+      "tailRows": 12
+    },
+    "generatorCalls": 263,
+    "optimizationCalls": 25,
+    "fixedPolicyCalls": 238,
+    "ordinaryFlowCalls": 0,
+    "maxResidual": 0,
+    "maxNodeIterations": 0,
+    "value": 0.3302874824073136,
+    "seconds": 1.493,
+    "iterations": 0,
+    "maxIterationDifference": 0,
+    "slices": [
+      {
+        "t": 0,
+        "value": 0.3302874824073136,
+        "quotes": [
+          [
+            0.035,
+            0.08
+          ],
+          [
+            0.06,
+            0.06
+          ],
+          [
+            0.08,
+            0.035
+          ]
+        ]
+      },
+      {
+        "t": 0.5,
+        "value": 0.15544781840122399,
+        "quotes": [
+          [
+            0,
+            0.25
+          ],
+          [
+            0.085,
+            0.085
+          ],
+          [
+            0.25,
+            0
+          ]
+        ]
+      },
+      {
+        "t": 0.6000000000000001,
+        "value": 0.13308592047224485,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.7000000000000001,
+        "value": 0.08852228234837788,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.9,
+        "value": 0.039282162208134935,
+        "quotes": [
+          [
+            0.035,
+            0.075
+          ],
+          [
+            0.055,
+            0.055
+          ],
+          [
+            0.075,
+            0.035
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "n": 81,
+    "nt": 20,
+    "step": 0.005,
+    "mode": "mild-tick",
+    "slab": 1,
+    "iteration": "anderson",
+    "tol": 1e-10,
+    "space": "spectral",
+    "L": 5,
+    "news": "linear",
+    "scheme": "split-rk2",
+    "diagnostic": {
+      "semigroupError": 2.1414291912263437e-14,
+      "massError": 8.881784197001252e-16,
+      "meanError": 5.551115123125783e-16,
+      "negativeMass": 0.0007521914959425132,
+      "midpointVariance": 0.0011199702784794319,
+      "exactVariance": 0.0011199750313624635,
+      "relativeVarianceError": -0.000004243740171383514,
+      "centerSpacing": 0.03120937337375629
+    },
+    "newsDiagnostic": {
+      "massError": 0,
+      "meanError": 1.1102230246251565e-16,
+      "negativeMass": 0,
+      "maxQuadraticError": 0.00024262583500009316,
+      "maxCentralQuadraticError": 0.00023657556577963423,
+      "maxBasisError": 0.0057876344639497855,
+      "maxKernelVarianceError": 0.0002265476288619752,
+      "maxCentralKernelVarianceError": 0.0002265476288619752,
+      "midpointVarianceErrors": [
+        0.040275134019906705,
+        0.0014895493966040618
+      ],
+      "tailRows": 12
+    },
+    "generatorCalls": 46,
+    "optimizationCalls": 46,
+    "fixedPolicyCalls": 0,
+    "ordinaryFlowCalls": 0,
+    "maxResidual": 0,
+    "maxNodeIterations": 0,
+    "value": 0.32953543907848,
+    "seconds": 1.197,
+    "iterations": 0,
+    "maxIterationDifference": 0,
+    "slices": [
+      {
+        "t": 0,
+        "value": 0.32953543907848,
+        "quotes": [
+          [
+            0.035,
+            0.08
+          ],
+          [
+            0.06,
+            0.06
+          ],
+          [
+            0.08,
+            0.035
+          ]
+        ]
+      },
+      {
+        "t": 0.5,
+        "value": 0.1541037181272411,
+        "quotes": [
+          [
+            0.005,
+            0.25
+          ],
+          [
+            0.085,
+            0.085
+          ],
+          [
+            0.25,
+            0.005
+          ]
+        ]
+      },
+      {
+        "t": 0.6000000000000001,
+        "value": 0.13192209215339631,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.65,
+        "value": 0.11105162050073328,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.7000000000000001,
+        "value": 0.08972104071104643,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.9,
+        "value": 0.039250362276269234,
+        "quotes": [
+          [
+            0.035,
+            0.075
+          ],
+          [
+            0.055,
+            0.055
+          ],
+          [
+            0.075,
+            0.035
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "n": 81,
+    "nt": 20,
+    "step": 0.005,
+    "mode": "mild-tick",
+    "slab": 1,
+    "iteration": "anderson",
+    "tol": 1e-10,
+    "space": "spectral",
+    "L": 5,
+    "news": "linear",
+    "scheme": "split-defect",
+    "diagnostic": {
+      "semigroupError": 2.1414291912263437e-14,
+      "massError": 8.881784197001252e-16,
+      "meanError": 5.551115123125783e-16,
+      "negativeMass": 0.0007521914959425132,
+      "midpointVariance": 0.0011199702784794319,
+      "exactVariance": 0.0011199750313624635,
+      "relativeVarianceError": -0.000004243740171383514,
+      "centerSpacing": 0.03120937337375629
+    },
+    "newsDiagnostic": {
+      "massError": 0,
+      "meanError": 1.1102230246251565e-16,
+      "negativeMass": 0,
+      "maxQuadraticError": 0.00024262583500009316,
+      "maxCentralQuadraticError": 0.00023657556577963423,
+      "maxBasisError": 0.0057876344639497855,
+      "maxKernelVarianceError": 0.0002265476288619752,
+      "maxCentralKernelVarianceError": 0.0002265476288619752,
+      "midpointVarianceErrors": [
+        0.040275134019906705,
+        0.0014895493966040618
+      ],
+      "tailRows": 12
+    },
+    "generatorCalls": 46,
+    "optimizationCalls": 46,
+    "fixedPolicyCalls": 0,
+    "ordinaryFlowCalls": 40,
+    "maxResidual": 0,
+    "maxNodeIterations": 0,
+    "value": 0.3296473072466104,
+    "seconds": 1.285,
+    "iterations": 0,
+    "maxIterationDifference": 0,
+    "slices": [
+      {
+        "t": 0,
+        "value": 0.3296473072466104,
+        "quotes": [
+          [
+            0.035,
+            0.08
+          ],
+          [
+            0.06,
+            0.06
+          ],
+          [
+            0.08,
+            0.035
+          ]
+        ]
+      },
+      {
+        "t": 0.5,
+        "value": 0.1540642509314265,
+        "quotes": [
+          [
+            0.005,
+            0.25
+          ],
+          [
+            0.085,
+            0.085
+          ],
+          [
+            0.25,
+            0.005
+          ]
+        ]
+      },
+      {
+        "t": 0.6000000000000001,
+        "value": 0.13191637717710528,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.65,
+        "value": 0.11122862739709986,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.7000000000000001,
+        "value": 0.08987346913104476,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.9,
+        "value": 0.03924721367011605,
+        "quotes": [
+          [
+            0.035,
+            0.075
+          ],
+          [
+            0.055,
+            0.055
+          ],
+          [
+            0.075,
+            0.035
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "n": 81,
+    "nt": 20,
+    "step": 0.005,
+    "mode": "mild-tick",
+    "slab": 1,
+    "iteration": "anderson",
+    "tol": 1e-10,
+    "space": "spectral",
+    "L": 5,
+    "news": "linear",
+    "scheme": "split-policy",
+    "diagnostic": {
+      "semigroupError": 2.1414291912263437e-14,
+      "massError": 8.881784197001252e-16,
+      "meanError": 5.551115123125783e-16,
+      "negativeMass": 0.0007521914959425132,
+      "midpointVariance": 0.0011199702784794319,
+      "exactVariance": 0.0011199750313624635,
+      "relativeVarianceError": -0.000004243740171383514,
+      "centerSpacing": 0.03120937337375629
+    },
+    "newsDiagnostic": {
+      "massError": 0,
+      "meanError": 1.1102230246251565e-16,
+      "negativeMass": 0,
+      "maxQuadraticError": 0.00024262583500009316,
+      "maxCentralQuadraticError": 0.00023657556577963423,
+      "maxBasisError": 0.0057876344639497855,
+      "maxKernelVarianceError": 0.0002265476288619752,
+      "maxCentralKernelVarianceError": 0.0002265476288619752,
+      "midpointVarianceErrors": [
+        0.040275134019906705,
+        0.0014895493966040618
+      ],
+      "tailRows": 12
+    },
+    "generatorCalls": 414,
+    "optimizationCalls": 46,
+    "fixedPolicyCalls": 368,
+    "ordinaryFlowCalls": 0,
+    "maxResidual": 0,
+    "maxNodeIterations": 0,
+    "value": 0.3292424833811525,
+    "seconds": 2.499,
+    "iterations": 0,
+    "maxIterationDifference": 0,
+    "slices": [
+      {
+        "t": 0,
+        "value": 0.3292424833811525,
+        "quotes": [
+          [
+            0.035,
+            0.08
+          ],
+          [
+            0.06,
+            0.06
+          ],
+          [
+            0.08,
+            0.035
+          ]
+        ]
+      },
+      {
+        "t": 0.5,
+        "value": 0.153943649097945,
+        "quotes": [
+          [
+            0.005,
+            0.25
+          ],
+          [
+            0.085,
+            0.085
+          ],
+          [
+            0.25,
+            0.005
+          ]
+        ]
+      },
+      {
+        "t": 0.6000000000000001,
+        "value": 0.13194295329726471,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.65,
+        "value": 0.11101409158431964,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.7000000000000001,
+        "value": 0.08950234407776862,
+        "quotes": [
+          [
+            0.245,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.245
+          ]
+        ]
+      },
+      {
+        "t": 0.9,
+        "value": 0.03924851968397716,
+        "quotes": [
+          [
+            0.035,
+            0.075
+          ],
+          [
+            0.055,
+            0.055
+          ],
+          [
+            0.075,
+            0.035
+          ]
+        ]
+      }
+    ]
+  }
+]
