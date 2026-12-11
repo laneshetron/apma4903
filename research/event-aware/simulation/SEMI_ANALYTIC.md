@@ -367,3 +367,132 @@ semi_analytic_spectral_news_hybrid_diagnostics.json,
 semi_analytic_spectral_news_41.json, semi_analytic_spectral_news_41_hybrid.json,
 semi_analytic_spectral_news_81.json, semi_analytic_spectral_news_81_pure.json,
 and semi_analytic_spectral_news_121_hybrid.json.
+
+
+## Analytical operator splitting
+
+All splitting schemes preserve the complete original jointly optimized
+Hamiltonian N (ordinary and stale fills share the same quotes). None
+independently optimizes two pieces of that control problem.
+
+In backward time tau=T-t, write dV/dtau=D V+N(t,V). D is the spectral
+diffusion generator described above. Three new one-step schemes use
+P_(h/2) before and after the nondiffusive evolution, with physical time
+frozen at the midpoint t=(i+.5)h for the nondiffusive substep.
+
+1. split-rk2: explicit midpoint for the entire joint Hamiltonian N.
+   This has no nonlinear fixed-point iteration.
+2. split-defect: define the reference ordinary-fill interior Hamiltonian
+   A_q(V)=A/(k e) sum_{q' adjacent to q} exp(k(V_q'-V_q)), suppressing
+   unavailable inventory transitions. It need not describe admissible
+   quotes: it is an algebraic reference field. Define R(t,V)=N(t,V)-A(V)
+   exactly, retaining all quote bounds, ticks, news, and stale coupling.
+   The transformation Z_q=exp(k V_q) gives dZ/dtau=(A/e) C Z, where C is
+   the adjacency matrix of the finite inventory path. Its exact flow is
+   (1/k) log[exp(h A C/e) exp(k V)], with componentwise exp/log.
+   C has eigenvalues 2 cos(m*pi/(N_q+1)) and discrete sine eigenvectors.
+   The code precomputes the small positive inventory matrix exponential
+   by a convergent series and uses a max shift in log space. The step
+   uses exact half flows of A surrounding an explicit midpoint step of R,
+   itself surrounded by diffusion half steps. This is a defect splitting,
+   not a separate optimization or replacement of the bounded Hamiltonian.
+   The residual is potentially stiff/nonmonotone where the reference
+   interior Hamiltonian is large; no unconditional stability is claimed.
+3. split-policy: predict a midpoint value using N(W) and optimize quotes
+   once more at the predicted midpoint. Freeze these quotes and the hazard
+   over the nondiffusive substep. The resulting generator F_pi(V)=Q_pi V+r_pi
+   is affine, with a controlled CTMC matrix Q_pi for positive linear news
+   interpolation. The exact frozen-policy flow is the top block of
+   exp(h [[Q_pi,r_pi],[0,0]]) [V;1]. It includes ordinary and stale fills,
+   running risk, and both news types. The code uses affine uniformization
+   rather than a dense full-state exponential: R>=2A+lambda+h(t),
+   G(V)=V+F_pi(V)/R and the exponential flow is
+   exp(-Rh) sum_{m>=0} (Rh)^m G^m(V)/m!. The Poisson tail is truncated
+   below 1e-15; affine rewards can grow with m, so that is a Poisson
+   probability bound rather than a rigorous absolute value error bound.
+   Only tick quotes and positive linear news are supported in this mode.
+   No claim is made that the frozen midpoint policy stays optimal over
+   the entire substep.
+
+For smooth autonomous fields, Strang splitting and midpoint substeps have
+second-order consistency; midpoint freezing handles smooth time dependence.
+Here the optimized field has active-set changes, so a global second-order
+claim requires additional analysis. The local exact flows alone do not
+make the full nonlinear controlled HJB closed form. The diffusion spectral
+truncation and signed diffusion weights remain unchanged.
+
+Run with final optional scheme argument, e.g.
+```sh
+node semi_analytic_benchmark.mjs 81 100 .005 mild-tick 1 anderson 1e-10 spectral 5 linear mild
+node semi_analytic_benchmark.mjs 81 100 .005 mild-tick 1 anderson 1e-10 spectral 5 linear split-rk2
+node semi_analytic_benchmark.mjs 81 100 .005 mild-tick 1 anderson 1e-10 spectral 5 linear split-defect
+node semi_analytic_benchmark.mjs 81 100 .005 mild-tick 1 anderson 1e-10 spectral 5 linear split-policy
+```
+All split schemes require spectral diffusion and slab=1. The iteration
+argument is not used to solve split substeps; the scheme uses no implicit
+nonlinear iterations. The output separates optimized generator calls,
+fixed-policy generator calls and exact ordinary-flow calls. Its old
+implicit-residual field is zero by initialization for split methods and
+does NOT measure splitting error.
+
+### Matched benchmark
+
+81 nodes, 100 time intervals, L=5, .005 quote step, linear news. All
+times are single same-runtime JavaScript measurements. Surface differences
+are measured at t=0 against the implicit spectral trapezoid solution,
+not against an exact continuous HJB.
+
+| Scheme | Initial value | Seconds | Optimized calls | Fixed policy calls | Max surface difference |
+|---|---:|---:|---:|---:|---:|
+| Implicit mild Anderson | .329157040563 | 18.088 | 829 | 0 | 0 |
+| Split RK2 | .329168267613 | 5.494 | 206 | 0 | 2.92567e-5 |
+| Split defect | .329172348735 | 5.935 | 206 | 0 | 1.08764e-4 |
+| Split frozen policy | .329159261651 | 9.501 | 206 | 1118 | 1.43807e-5 |
+
+At 41 nodes and the same resolution, RK2, defect and frozen-policy took
+2.333, 2.445 and 4.359 s, giving midpoint values .328953225018,
+.328957301096, and .328944132705 respectively (implicit reference
+.328940235024 from earlier experiment).
+
+### Time refinement and stability
+
+81-node fixed-space results:
+
+| Time intervals | Split RK2 | Split defect | Split frozen policy |
+|---:|---:|---:|---:|
+| 5 | instability | .352863225 | .315744779 |
+| 10 | .332454011 | .332551633 | .330287482 |
+| 20 | .329535439 | .329647307 | .329242483 |
+| 50 | .329152105 | .329167654 | .329113967 |
+| 100 | .329168268 | .329172349 | .329159262 |
+| 200 | .329163263 | .329164298 | .329161054 |
+
+The earlier implicit reference at 200 intervals is .329156387852.
+The midpoint values are nonmonotonic; apparent agreement at a particular
+resolution may reflect error cancellation. At 41 nodes, RK2/defect
+converge toward similar values under refinement: 100 intervals
+.328953225/.328957301, 200 .328946625/.328947655, 400
+.328942380/.328942643. The gap shrinks roughly fourfold per doubling
+in this range, but this is a between-method difference, not a proven
+order against an exact solution.
+
+The simplest split RK2 is fastest at the tested 100-interval resolution;
+the frozen-policy exponential is closest to the implicit initial surface.
+The exact interior-fill exponential by itself is not beneficial at this
+calibration: it adds work and the residual cancels the unconstrained
+field where quote constraints bind. It does not remove the need to
+optimize the joint Hamiltonian. At very coarse steps, RK2 becomes unstable,
+and the other two schemes can be substantially inaccurate. The practical
+finding is that splitting off exact diffusion removes the need for
+implicit nonlinear iteration at sufficiently fine time steps, while the
+policy exponential provides an analytically tractable alternative for
+the full nondiffusive controlled generator under frozen decisions.
+
+No native NumPy comparison, matched-continuous-accuracy speed claim,
+global splitting convergence proof, or common-environment policy
+evaluation has been performed. The original solver and paper text are
+unchanged by these experiments.
+
+Recorded outputs: semi_analytic_splitting_41.json,
+semi_analytic_splitting_time_41.json, semi_analytic_splitting_81.json,
+semi_analytic_splitting_time_81.json, and semi_analytic_splitting_coarse_81.json.
