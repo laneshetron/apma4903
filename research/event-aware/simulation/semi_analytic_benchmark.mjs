@@ -5,7 +5,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
  if(!Number.isInteger(n)||n<3||n%2!==1||!Number.isInteger(nt)||nt<1||!Number.isInteger(slab)||slab<1||!(step>0)||Math.abs(.3/step-Math.round(.3/step))>1e-9||!["scan","tick","mild-tick","mild-continuous"].includes(mode))throw Error("Use odd np >=3, positive integer nt/slab, action step dividing .30, and a supported mode");
  if(!["picard","causal","anderson","uniformized"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
  if(!["linear","logit-linear","spectral"].includes(space)||!(L>0)||!Number.isFinite(L)||(!mode.startsWith("mild")&&space!=="linear"))throw Error("Invalid spatial method or logit half-width");
- if(!["linear","spectral"].includes(news)||(news==="spectral"&&(space!=="spectral"||iteration==="uniformized")))throw Error("Spectral news requires spectral space and non-uniformized iteration (signed interpolation weights)");
+ if(!["linear","spectral","hybrid"].includes(news)||(news!=="linear"&&(space!=="spectral"||iteration==="uniformized")))throw Error("Spectral news requires spectral space and non-uniformized iteration (signed interpolation weights)");
  const A=12,k=20,D=.3,alpha=.6,gamma=.3,gammaT=.02,lambda=.3,rhos=[.15,.5],mass=Math.log(10),Q=11,S=2*n*Q,dp=1/(n-1),dt=1/nt;
  const logistic=x=>1/(1+Math.exp(-x));
  const p=Array.from({length:n},(_,i)=>space==="linear"?i*dp:i===0?0:i===n-1?1:logistic(-L+2*L*i/(n-1))),idx=(s,i,q)=>(s*n+i)*Q+q,vars=p.map(x=>(alpha*x*(1-x))**2);
@@ -70,7 +70,7 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
  function generator(V,t,diff=false,quotes=null,limits=null){
   generatorCalls++;
   let out=new Float64Array(S),h=hazard(t);
-  const J=news==="spectral"?applyNews(V):null;
+  const J=newsMatrices?applyNews(V):null;
   const get=(s,j,i,side,q)=>J?J[j][side][idx(s,i,q)]:interp(V,s,j,i,side,q);
   for(let s=0;s<2;s++)for(let i=0;i<n;i++){
    const x=p[i],hs=s===0?h:0,variance=vars[i]+(lambda*rhos[0]**2+hs*rhos[1]**2)*x*(1-x);
@@ -126,7 +126,18 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
   return w;
  }
  const destinations=rhos.map(r=>[p.map(x=>(1-r)*x),p.map(x=>x+r*(1-x))]);
- const newsMatrices=news==="spectral"?destinations.map(sides=>sides.map(ys=>ys.map(spectralEvaluation))):null;
+ const newsMatrices=news!=="linear"?destinations.map((sides,k)=>sides.map((ys,side)=>ys.map((y,i)=>{
+  const w=spectralEvaluation(y);
+  if(news==="hybrid"){
+   // Taper from spectral to positive linear interpolation over the last
+   // log-odds unit of the finite domain. Use linear tails, not wraparound.
+   const x=Math.abs(Math.log(y/(1-y))),u=Math.max(0,Math.min(1,L-x)),a=u*u*(3-2*u);
+   const [lo,b]=kernels[k][i][side];
+   for(let j=0;j<n;j++)w[j]*=a;
+   w[lo]+=(1-a)*(1-b);w[lo+1]+=(1-a)*b;
+  }
+  return w;
+ }))):null;
  function applyNews(V){
   // Compute each destination for each needed regime/inventory only once;
   // reuse it for the no-fill continuation and the two shifted inventories.
