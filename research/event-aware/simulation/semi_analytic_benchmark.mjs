@@ -509,9 +509,9 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
   const cheb=(x,d)=>{const a=new Float64Array(d+1);a[0]=1;if(d)a[1]=x;for(let j=2;j<=d;j++)a[j]=2*x*a[j-1]-a[j-2];return a;};
   // QR-based least squares map, reorthogonalized. Columns are Chebyshev
   // polynomials evaluated at training nodes. Avoid normal equations.
-  function fitMap(xs,d){
+  function fitMap(xs,d,basisFn=x=>cheb(x,d)){
    if(xs.length<=d)throw Error("Too few samples for degree "+d);
-   const M=xs.length,K=d+1,bs=xs.map(x=>cheb(x,d)),U=[],R=Array.from({length:K},()=>new Float64Array(K));
+   const M=xs.length,K=d+1,bs=xs.map(basisFn),U=[],R=Array.from({length:K},()=>new Float64Array(K));
    for(let j=0;j<K;j++){
     const v=Float64Array.from(bs,a=>a[j]);
     for(let pass=0;pass<2;pass++)for(let k=0;k<j;k++){let dot=0;for(let i=0;i<M;i++)dot+=U[k][i]*v[i];R[k][j]+=dot;for(let i=0;i<M;i++)v[i]-=dot*U[k][i];}
@@ -526,16 +526,39 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
   // Use all inventory states; p holdout is a separate regression test.
   const configsOut=[];
   for(const cfg of configs){
-   const fitStart=Date.now(),pd=cfg.pDegree,qd=cfg.qDegree,td=cfg.tDegree,ed=trainEta.length-1,PC=pd+1,QC=qd+1,TC=td+1,EC=ed+1,BC=PC*QC;
-   const pi=Array.from({length:n},(_,i)=>i).filter(i=>!cfg.holdoutP||i%2===0||i===n-1),pw=fitMap(pi.map(i=>2*p[i]-1),pd),qw=fitMap(Array.from({length:Q},(_,q)=>(q-5)/5),qd);
-   const pq=p.map(x=>cheb(2*x-1,pd)),qq=Array.from({length:Q},(_,q)=>cheb((q-5)/5,qd));
+   const fitStart=Date.now(),qd=cfg.qDegree,td=cfg.tDegree,ed=trainEta.length-1,QC=qd+1,TC=td+1,EC=ed+1;
+   const piece=cfg.pBasis==="piecewise",sine=cfg.pBasis==="sine";
+   // A continuous local polynomial basis: piecewise linear hats plus
+   // compactly supported (1-z^2) T_m(z) bubbles on symmetric intervals.
+   // Pair reflected raw basis functions to get exact parity.
+   const knots=cfg.knots||[0,.025,.1,.3,.5,.7,.9,.975,1],nk=knots.length,bubbles=cfg.localDegree?cfg.localDegree-1:1;
+   const rawCount=piece?nk+(nk-1)*bubbles:0,descriptors=[];
+   if(piece){
+    for(let j=0;j<nk;j++){let k=nk-1-j;if(j>k)continue;descriptors.push([j,k,1]);if(j!==k)descriptors.push([j,k,-1]);}
+    for(let j=0;j<nk-1;j++)for(let m=0;m<bubbles;m++){
+     let k=nk-2-j;if(j>k)continue;const a=nk+j*bubbles+m,b=nk+k*bubbles+m,sign=m%2?-1:1;
+     descriptors.push([a,b,sign]);if(a!==b)descriptors.push([a,b,-sign]);
+    }
+   }
+   const pd=piece?descriptors.length-1:cfg.pDegree,PC=pd+1,BC=PC*QC;
+   const parity=piece?descriptors.map(([a,b,sign])=>a<nk?(a===b?0:sign===1?0:1):((a-nk)%bubbles+(sign===1?0:1))%2):sine?Array.from({length:PC},(_,a)=>a===0?0:a===1?1:(a-1+1)%2):Array.from({length:PC},(_,a)=>a%2);
+   function pBasis(x){
+    if(sine){const y=(x+1)/2,out=new Float64Array(PC);out[0]=1;out[1]=x;if(y>0&&y<1){const u=Math.log(y/(1-y));if(Math.abs(u)<L)for(let a=2;a<PC;a++)out[a]=Math.sin((a-1)*Math.PI*(u+L)/(2*L))/Math.cosh(u/2);}return out;}
+    if(!piece)return cheb(x,pd);
+    const y=(x+1)/2;let j=0;while(j<nk-2&&y>knots[j+1])j++;
+    const v=(y-knots[j])/(knots[j+1]-knots[j]),z=2*v-1,raw=new Float64Array(rawCount);
+    raw[j]=1-v;raw[j+1]=v;const b=cheb(z,bubbles-1);for(let m=0;m<bubbles;m++)raw[nk+j*bubbles+m]=(1-z*z)*b[m];
+    return Float64Array.from(descriptors,([a,b,sign])=>a===b?raw[a]:raw[a]+sign*raw[b]);
+   }
+   const pi=Array.from({length:n},(_,i)=>i).filter(i=>!cfg.holdoutP||i%2===0||i===n-1),pw=fitMap(pi.map(i=>2*p[i]-1),pd,pBasis),qw=fitMap(Array.from({length:Q},(_,q)=>(q-5)/5),qd);
+   const pq=p.map(x=>pBasis(2*x-1)),qq=Array.from({length:Q},(_,q)=>cheb((q-5)/5,qd));
    // Exact terminal lift, and mirror symmetry: discard odd total p/q degree.
    function project(v){
     const out=new Float64Array(2*BC);
     for(let s=0;s<2;s++){
      const tmp=new Float64Array(PC*Q);
      for(let a=0;a<PC;a++)for(let k=0;k<pi.length;k++)for(let q=0;q<Q;q++)tmp[a*Q+q]+=pw[a][k]*(v[idx(s,pi[k],q)]-terminal[idx(s,pi[k],q)]);
-     for(let a=0;a<PC;a++)for(let b=0;b<QC;b++)if((a+b)%2===0)for(let q=0;q<Q;q++)out[s*BC+a*QC+b]+=qw[b][q]*tmp[a*Q+q];
+     for(let a=0;a<PC;a++)for(let b=0;b<QC;b++)if((parity[a]+b)%2===0)for(let q=0;q<Q;q++)out[s*BC+a*QC+b]+=qw[b][q]*tmp[a*Q+q];
     }return out;
    }
    const blocks=[];
@@ -553,6 +576,21 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
       else for(let m=0;m<EC;m++)coeff[((s*EC+m)*TC+l)*BC+k]+=ew[m][e]*v;
      }
     }blocks.push({left,right,coeff});
+   }
+   // Match shared endpoint traces by an affine correction within each
+   // time panel. Average two traces at shared knots; enforce zero lift
+   // residual at maturity. This adds no basis functions.
+   if(cfg.continuousTime){
+    for(let m=0;m<2*EC;m++)for(let k=0;k<BC;k++){
+     const traces=blocks.map(b=>{
+      let a=0,z=0;for(let l=0;l<TC;l++){const v=b.coeff[(m*TC+l)*BC+k];a+=l%2?-v:v;z+=v;}return [a,z];
+     });
+     const shared=[traces[0][0],...traces.slice(1).map((v,i)=>(traces[i][1]+v[0])/2),0];
+     for(let b=0;b<blocks.length;b++){
+      const dl=shared[b]-traces[b][0],dr=shared[b+1]-traces[b][1];
+      blocks[b].coeff[(m*TC)*BC+k]+=(dl+dr)/2;blocks[b].coeff[(m*TC+1)*BC+k]+=(dr-dl)/2;
+     }
+    }
    }
    const coefficients=(t,eta)=>{
     const b=blocks.find(b=>t<=b.right+1e-12)||blocks.at(-1),tb=cheb(2*(t-b.left)/(b.right-b.left)-1,td),eb=cheb(ex(eta),ed),out=new Float64Array(2*BC);
@@ -602,9 +640,9 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
     for(const t of panels.slice(1,-1)){const a=surface(t-1e-9,e),b=surface(t+1e-9,e);for(let j=0;j<S;j++)panelJump=Math.max(panelJump,Math.abs(a[j]-b[j]));}
     const a=surface(1-1e-9,e);for(let j=0;j<S;j++)terminalLimit=Math.max(terminalLimit,Math.abs(a[j]-terminal[j]));
    }
-   const pairs=Array.from({length:PC},(_,a)=>Array.from({length:QC},(_,b)=>(a+b)%2===0?1:0).reduce((a,b)=>a+b,0)).reduce((a,b)=>a+b,0);
+   const pairs=Array.from({length:PC},(_,a)=>Array.from({length:QC},(_,b)=>(parity[a]+b)%2===0?1:0).reduce((a,b)=>a+b,0)).reduce((a,b)=>a+b,0);
    const coefficientCount=blocks.length*(EC+1)*TC*pairs;
-   const result={...cfg,fitSeconds,coefficientCount,rawCount:trainEta.length*(nt+1)*S,compression:trainEta.length*(nt+1)*S/coefficientCount,panelJump,terminalLimit,train:validate(train,trainEta,false),test:validate(tests,testEta,true)};
+   const result={...cfg,pBasisCount:PC,fitSeconds,coefficientCount,rawCount:trainEta.length*(nt+1)*S,compression:trainEta.length*(nt+1)*S/coefficientCount,panelJump,terminalLimit,train:validate(train,trainEta,false),test:validate(tests,testEta,true)};
    if(artifact)result.model={panels,trainEta,config:cfg,blocks:blocks.map(b=>({...b,coeff:Array.from(b.coeff)}))};
    configsOut.push(result);
   }
