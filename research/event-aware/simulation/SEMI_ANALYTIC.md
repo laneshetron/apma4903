@@ -786,3 +786,173 @@ evaluation were made.
 
 Results: semi_analytic_perturbation_21.json and
 semi_analytic_perturbation_local_41.json.
+
+
+## Reduced-order analytical state and parameter representation
+
+Fit the reoptimized value directly, not the frozen-policy envelope, using
+the exact terminal lift G(p,q)=-.02 q^2 p(1-p) plus a tensor expansion in
+normalized eta, risk scale g=gamma/.30, local time, probability and inventory.
+Terminal risk is held fixed. Reference snapshots are produced by the
+existing spectral split-RK2 solver with linear news, .005 augmented quote
+distances, n probability nodes, and 100 time intervals. All 11 inventory
+states are used; the inventory polynomial is evaluated only at integer
+inventory states. Fit by separable least-squares QR with reorthogonalization
+in the state/time dimensions and polynomial interpolation on the
+rectangular parameter grid. No nonlinear policy reoptimization at query
+time is required for value evaluation.
+
+Use reflection symmetry V_s(t,p,q)=V_s(t,1-p,-q) to omit all odd joint
+probability-inventory parity terms, and omit eta dependence for the
+completed regime. These are exact model symmetries. Time panels [0,.2,.4,
+.6,.8,1] use Chebyshev polynomials. Optional affine corrections match
+shared boundary traces and enforce zero terminal residual. These
+corrections ensure C0, not C1, time continuity. Polynomial coefficients
+are learned from solved snapshots; this is a surrogate, not a derivation
+of a finite closed-form optimal solution.
+
+Probability basis alternatives:
+- Global Chebyshev polynomials in 2p-1.
+- Continuous piecewise polynomials: piecewise linear nodal hats plus
+  compactly supported (1-z^2) T_m(z) bubbles on symmetric probability
+  intervals. Reflected basis functions are paired to enforce parity.
+- Sine basis adapted to the Doob transform: 1, 2p-1, and
+  sin(m*pi*(logit(p)+L)/(2L))/cosh(logit(p)/2), m=1,...,pDegree-1.
+  Set the sine residual to zero outside the finite logit domain.
+  This approximates the terminal-lift residual, and shares the same
+  finite-domain caveat as the spectral diffusion reference.
+
+The packed coefficient count is panels*(etaDegree+2)*(riskDegree+1)*
+(timeDegree+1)*number_of_parity_compatible_probability_inventory_pairs.
+Compression ratios compare this scalar count with all raw training
+snapshots including duplicated regime and symmetry information; they
+are not compressed-file byte ratios. Fitting uses even time indices,
+and optionally only even probability indices. Test parameter values
+are independently reoptimized, not fitted. The first global-polynomial
+run used validationStride=10 and therefore inadvertently sampled only
+t=0,1 for its training-parameter diagnostics; its held-out parameter
+diagnostics are valid. Later runs use stride=9, testing odd time nodes
+at training parameters (plus both endpoints). Held-out parameter
+diagnostics sample all multiples of 9 plus endpoints. Quote comparison
+optimizes from reconstructed nodal values using the reference linear
+news interpolation and augmented tick grid. Hamiltonian gap evaluates
+the surrogate-greedy quote against the reference value, not the
+surrogate value. This is a sampled local regret diagnostic, not a
+certified error bound.
+
+### State/time/intensity experiment
+
+41 nodes, L=5, eta training [.5,.75,1,1.25,1.5], test
+[.625,.875,1.125,1.375], risk scale fixed at 1. Selected held-out
+parameter diagnostics:
+
+| Basis | Probability functions | Inventory degree | Time degree | Coefficients | Nominal compression | Value RMSE | Max error | Quote match |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Global polynomial | 11 | 4 | 5 | 5040 | 90.38x | .0031154 | .0236067 | 87.846% |
+| Global polynomial | 17 | 6 | 7 | 14400 | 31.63x | .0021412 | .0197181 | 96.757% |
+| Global polynomial | 21 | 10 | 9 | 34800 | 13.09x | .0015122 | .0130948 | 98.487% |
+| Sine, continuous time | 17 | 6 | 7 | 14400 | 31.63x | .00088018 | .00394918 | 98.140% |
+| Piecewise quadratic | 17 | 6 | 7 | 14400 | 31.63x | .00179031 | .0155850 | 97.521% |
+| Piecewise cubic | 25 | 8 | 7 | 27120 | 16.80x | .00099560 | .00662942 | 99.020% |
+
+Global-polynomial and later basis results use different sampled time
+indices, so small differences are not exact matched test comparisons.
+The sine basis greatly improves value accuracy relative to the global
+polynomial; piecewise cubic gives better quote fidelity in this test.
+
+### Held-out probability test
+
+81 nodes, same time panels, L=5, train intensities as above, held-out
+eta=.625 and 1.375. Use only even probability indices (41 of 81 nodes)
+and even time indices to fit. Validate at sampled times on all 81
+nodes; report separate maximum error on excluded probability nodes.
+Piecewise knots are 0, logistic(-3.75,-2.5,-1.25,0,1.25,2.5,3.75), 1.
+
+| Basis | P functions | q degree | Coefficients | Compression | Test RMSE | Held-out p max error | Exact quote match | Within .005 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Piecewise cubic | 25 | 8 | 27120 | 33.18x | .00129742 | .0154803 | 99.176% | 99.979% |
+| Piecewise quartic | 33 | 10 | 43680 | 20.60x | .000677895 | .00705634 | 99.592% | 99.988% |
+| Sine | 31 | 8 | 33600 | 26.78x | .000274859 | .00231632 | 99.665% | 99.981% |
+
+Sine mean/max sampled Hamiltonian gap are 1.983e-7 / 5.745e-4.
+Initial neutral-midpoint max error over the two test intensities is
+1.591e-4. Held-out p means omitted nodes of the same independently
+computed numerical surface, not comparison with a true continuum
+solution. The value reference itself has spectral truncation and
+nonmonotonicity errors.
+
+### Joint intensity and risk surrogate
+
+41 nodes, sine P count 31, inventory degree 8, local time degree 7.
+Train 3x3 parameter grid eta,g in {.75,1,1.25}, test three off-grid
+parameter pairs. Here all probability nodes are used. 67,200 packed
+coefficients vs 819,918 raw scalars (12.20x). Across held-out parameters
+and sampled times/states: RMSE 1.48609e-4, max error .00139372,
+initial surface max 5.24042e-4, initial midpoint max 1.07770e-4.
+Exact quote match 99.7436%, within .005 99.9937%, quote RMSE .00180378
+(rare discrete switches increase RMSE), mean/max sampled Hamiltonian
+gap 3.697e-7 / .00267972.
+
+Reintegrate the same split-RK2 evolution using only the policy chosen
+from the surrogate at each midpoint, held fixed for both nondiffusive
+RK2 stages. This tests the full-horizon policy rather than only
+pointwise value approximation. Signed spectral diffusion and differing
+stage policy timing prevent interpreting these values as rigorous
+lower bounds or exact continuous-time policy performance.
+
+| eta | g | Reference | Surrogate policy evaluation | Difference | Max initial surface difference |
+|---:|---:|---:|---:|---:|---:|
+| .875 | .875 | .329709252500 | .329709160098 | -9.24e-8 | 2.40e-7 |
+| 1.125 | 1.125 | .328201010762 | .328197994083 | -3.017e-6 | 3.025e-6 |
+| .875 | 1.125 | .324890784667 | .324887408814 | -3.376e-6 | 3.418e-6 |
+
+The training/validation experiment took 44.591s (27.507s reference
+solves). These are single JS timings. The tiny policy differences
+relative to the raw value error indicate that approximation of
+continuation differences is more important than fitting every absolute
+value to high precision.
+
+### Export and query
+
+From simulation directory:
+```sh
+node semi_analytic_benchmark.mjs 41 100 .005 mild-tick 1 anderson 1e-10 spectral 5 linear mild .002 1e-7 null '{"trainEta":[0.75,1,1.25],"trainRisk":[0.75,1,1.25],"testParams":[[0.875,0.875],[1.125,1.125],[0.875,1.125]],"panels":[0,0.2,0.4,0.6,0.8,1],"configs":[{"pBasis":"sine","pDegree":30,"qDegree":8,"tDegree":7,"continuousTime":true}],"validationStride":9,"evaluatePolicy":true,"artifact":true}' > reduced_fit.json
+```
+The optional artifact packs only compatible coefficients, and the
+standalone reduced_value.mjs evaluator consumes configs[0].model.
+For example in Node ESM:
+
+```js
+import {readFileSync} from "node:fs";
+import {prepareValue,quoteFromValue} from "./reduced_value.mjs";
+const model=JSON.parse(readFileSync("reduced_fit.json","utf8")).configs[0].model;
+const t=.5,eta=.875,g=.875;
+const value=prepareValue(model,t,eta,g);
+console.log(value(0,.5,0));
+console.log(quoteFromValue(value,{s:0,p:.5,q:0,t,eta}));
+```
+
+prepareValue contracts time and parameter axes once, then evaluates
+arbitrary p and discrete inventory without a solver. The standalone
+evaluator currently supports sine models only. The smoke test uses
+a smaller 21-node, 9600-coefficient exported model. Packed/unpacked
+evaluation agrees exactly at the tested midpoint and symmetry holds
+to 1.67e-16 at sampled off-grid states. 10,000 prepared point queries
+took 64ms and 1000 preparations plus single queries took 145ms in
+that single JS run. These are illustrative microbenchmarks, not
+measurements for the larger model or native runtime guarantees.
+quoteFromValue enumerates the reference augmented tick grid but
+evaluates continuation directly at off-grid jump destinations, rather
+than interpolating reconstructed grid values. The full quantitative
+quote and policy comparisons above used the reference linear news
+interpolation. Direct off-grid quotes were smoke-tested only; their
+accuracy and full-horizon policy performance remain unverified.
+No actual trained coefficient model is committed; regenerate/export
+it with the command above. No edits to the original paper/Python
+simulator, and no common-environment Monte Carlo test.
+
+Recorded outputs: semi_analytic_reduced_basis_41.json,
+semi_analytic_reduced_basis_local_41.json,
+semi_analytic_reduced_basis_81_holdout.json,
+semi_analytic_reduced_basis_joint_41.json,
+semi_analytic_reduced_evaluator_smoke.json.
