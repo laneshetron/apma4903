@@ -1,4 +1,4 @@
-// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L] [news] [scheme] [gapTol] [localTol]
+// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L] [news] [scheme] [gapTol] [localTol] [perturbation JSON]
 // Modes: scan/tick (Euler), mild-tick/mild-continuous (Duhamel).
 // Standalone implementation. No dependencies.
 function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",gapTol=.002,localTol=1e-7,trackSwitches=false,switchProbe=false,perturbationProbe=null,diagnosticsOnly=false}={}){
@@ -575,6 +575,6 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
 }
 
 if(typeof process!=="undefined" && process.argv[1]?.endsWith("semi_analytic_benchmark.mjs")){
- const [n,nt,step,mode,slab,iteration,tol,space,L,news,scheme,gapTol,localTol]=process.argv.slice(2);
- console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10,space:space||"linear",L:+L||5,news:news||"linear",scheme:scheme||"mild",gapTol:+gapTol||.002,localTol:+localTol||1e-7}),null,2));
+ const [n,nt,step,mode,slab,iteration,tol,space,L,news,scheme,gapTol,localTol,probe]=process.argv.slice(2);
+ console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10,space:space||"linear",L:+L||5,news:news||"linear",scheme:scheme||"mild",gapTol:+gapTol||.002,localTol:+localTol||1e-7,perturbationProbe:probe?JSON.parse(probe):null}),null,2));
 }
