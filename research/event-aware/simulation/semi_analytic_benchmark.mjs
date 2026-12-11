@@ -1,7 +1,7 @@
-// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L] [news] [scheme] [gapTol] [localTol] [perturbation JSON] [reduced JSON] [galerkin JSON]
+// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L] [news] [scheme] [gapTol] [localTol] [perturbation JSON] [reduced JSON] [galerkin JSON] [marginal JSON]
 // Modes: scan/tick (Euler), mild-tick/mild-continuous (Duhamel).
 // Standalone implementation. No dependencies.
-function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",gapTol=.002,localTol=1e-7,trackSwitches=false,switchProbe=false,perturbationProbe=null,reducedProbe=null,galerkinProbe=null,diagnosticsOnly=false}={}){
+function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",scheme="mild",gapTol=.002,localTol=1e-7,trackSwitches=false,switchProbe=false,perturbationProbe=null,reducedProbe=null,galerkinProbe=null,marginalProbe=null,diagnosticsOnly=false}={}){
  if(!Number.isInteger(n)||n<3||n%2!==1||!Number.isInteger(nt)||nt<1||!Number.isInteger(slab)||slab<1||!(step>0)||Math.abs(.3/step-Math.round(.3/step))>1e-9||!["scan","tick","mild-tick","mild-continuous"].includes(mode))throw Error("Use odd np >=3, positive integer nt/slab, action step dividing .30, and a supported mode");
  if(!["picard","causal","anderson","uniformized"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
  if(!["linear","logit-linear","spectral"].includes(space)||!(L>0)||!Number.isFinite(L)||(!mode.startsWith("mild")&&space!=="linear"))throw Error("Invalid spatial method or logit half-width");
@@ -813,6 +813,121 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
   return {n,nt,step,L,space,eta,riskScale,referenceSeconds,seconds:(Date.now()-start)/1000,results};
  }
  if(galerkinProbe)return galerkinExperiment(galerkinProbe);
+ // Exact inventory-edge quotient system. No absolute continuation
+ // values are reconstructed in the marginal Hamiltonian.
+ function marginalExperiment({eta=1,riskScale=1,validate=true,checkMonotone=true,orders=[2,4,6,8],includeAverage=true}={}){
+  if(!["linear","spectral"].includes(space)||news!=="linear"||mode!=="mild-tick")throw Error("Marginal probe requires linear news, spectral or uniform FD space, tick actions");
+  const spectral=space==="spectral",E=Q-1,N=2*n*E,B=2*n,ix=(s,i,e)=>(s*n+i)*E+e,bi=(s,i)=>s*n+i;
+  if(!spectral&&dt*(Math.max(...vars)/(dp*dp)+lambda+eta*hazard(.65)+2*A)>=1)throw Error("Marginal FD CFL violation");
+  const P=spectral?propagator(dt/2):null;
+  function difference(v){const u=new Float64Array(N);for(let b=0;b<B;b++)for(let e=0;e<E;e++)u[b*E+e]=v[b*Q+e+1]-v[b*Q+e];return u;}
+  function average(v){const u=new Float64Array(B);for(let b=0;b<B;b++){for(let q=0;q<Q;q++)u[b]+=v[b*Q+q];u[b]/=Q;}return u;}
+  function combine(m,c){const v=new Float64Array(S);for(let b=0;b<B;b++){let a=c[b];for(let e=0;e<E;e++)a-=(E-e)*m[b*E+e]/Q;v[b*Q]=a;for(let e=0;e<E;e++)v[b*Q+e+1]=v[b*Q+e]+m[b*E+e];}return v;}
+  function prop(u,width){if(!P)return u.slice();const v=new Float64Array(u.length);for(let s=0;s<2;s++)for(let i=0;i<n;i++)for(const [j,w] of P[i])for(let e=0;e<width;e++)v[(s*n+i)*width+e]+=w*u[(s*n+j)*width+e];return v;}
+  function jump(u,width,s,i,kind,side,e){const [lo,w]=kernels[kind][i][side],target=kind===1?1:s,b=(target*n+lo)*width+e;return (1-w)*u[b]+w*u[b+width];}
+  let calls=0;
+  // H(q) consists only of optimized ordinary/stale terms and risk.
+  // Each edge appears as a bid at its lower endpoint and a negative
+  // ask at its upper endpoint. Compute each edge-side pair once.
+  function field(m,t,c=null,quotes=null){
+   calls++;const dm=new Float64Array(N),dc=c?new Float64Array(B):null,h=eta*hazard(t),H=new Float64Array(Q);
+   for(let s=0;s<2;s++)for(let i=0;i<n;i++){
+    const x=p[i],hs=s===0?h:0,b=bi(s,i),variance=vars[i]+(lambda*rhos[0]**2+hs*rhos[1]**2)*x*(1-x);
+    for(let q=0;q<Q;q++)H[q]=-riskScale*gamma*variance*(q-5)**2;
+    if(quotes){quotes[2*idx(s,i,0)+1]=NaN;quotes[2*idx(s,i,Q-1)]=NaN;}
+    for(let e=0;e<E;e++){
+     const j=ix(s,i,e),d=m[j],u0=jump(m,E,s,i,0,0,e),u1=jump(m,E,s,i,0,1,e),v0=jump(m,E,s,i,1,0,e),v1=jump(m,E,s,i,1,1,e);
+     const [hb,bid]=opt(rows[i][0],d,u0,v0,lambda*(1-x),hs*(1-x),how);
+     const [ha,ask]=opt(rows[i][1],-d,-u1,-v1,lambda*x,hs*x,how);
+     H[e]+=hb;H[e+1]+=ha;
+     dm[j]=lambda*((1-x)*u0+x*u1-d)+hs*((1-x)*v0+x*v1-d);
+     if(!spectral&&i>0&&i<n-1)dm[j]+=.5*vars[i]/(dp*dp)*(m[j-E]-2*d+m[j+E]);
+     if(quotes){quotes[2*idx(s,i,e)]=bid;quotes[2*idx(s,i,e+1)+1]=ask;}
+    }
+    for(let e=0;e<E;e++)dm[ix(s,i,e)]+=H[e+1]-H[e];
+    if(c){const d=c[b];dc[b]=lambda*((1-x)*jump(c,1,s,i,0,0,0)+x*jump(c,1,s,i,0,1,0)-d)+hs*((1-x)*jump(c,1,s,i,1,0,0)+x*jump(c,1,s,i,1,1,0)-d)+H.reduce((a,b)=>a+b,0)/Q;
+     if(!spectral&&i>0&&i<n-1)dc[b]+=.5*vars[i]/(dp*dp)*(c[b-1]-2*d+c[b+1]);
+    }
+   }return {dm,dc};
+  }
+  const m0=difference(terminal),c0=average(terminal),refSnaps=[],edgeSnaps=[];
+  let v=terminal.slice(),refSeconds=0;
+  if(validate){const start=Date.now();refSnaps[nt]=v;for(let i=nt-1;i>=0;i--){
+   if(spectral){const W=new Float64Array(S);addP(W,P,v,1);const U=midpoint(W,(i+.5)*dt,dt,(v,t)=>generator(v,t,false,null,null,null,eta,riskScale));v=new Float64Array(S);addP(v,P,U,1);}
+   else v=plus(v,generator(v,i*dt,true,null,null,null,eta,riskScale),dt);
+   refSnaps[i]=v;
+  }refSeconds=(Date.now()-start)/1000;}
+  let m=m0.slice(),c=includeAverage?c0.slice():null;const solveStart=Date.now(),initialCalls=calls;edgeSnaps[nt]={m,c};
+  for(let i=nt-1;i>=0;i--){
+   if(spectral){const t=(i+.5)*dt,W=prop(m,E),C=c?prop(c,1):null,F=field(W,t,C),Z=field(plus(W,F.dm,dt/2),t,C?plus(C,F.dc,dt/2):null);
+    m=prop(plus(W,Z.dm,dt),E);if(C)c=prop(plus(C,Z.dc,dt),1);
+   }else{const F=field(m,i*dt,c);m=plus(m,F.dm,dt);if(c)c=plus(c,F.dc,dt);}
+   edgeSnaps[i]={m,c};
+  }
+  const solveSeconds=(Date.now()-solveStart)/1000,solveCalls=calls-initialCalls;
+  let maxEdgeError=0,maxValueError=0,maxFieldError=0,maxAverageError=0,quoteCount=0,quoteMatch=0,tieQuoteMismatch=0,maxGap=0;
+  const sample=[];
+  if(validate)for(let i=0;i<=nt;i+=Math.max(1,Math.floor(nt/20))){
+   const t=i*dt,V=refSnaps[i],r=difference(V),a=average(V),u=edgeSnaps[i],pi=new Float64Array(S*2),pj=new Float64Array(S*2);
+   const G=generator(V,t,!spectral,pi,null,null,eta,riskScale),F=field(r,t,a),D=difference(G),C=average(G);
+   for(let j=0;j<N;j++){maxEdgeError=Math.max(maxEdgeError,Math.abs(r[j]-u.m[j]));maxFieldError=Math.max(maxFieldError,Math.abs(D[j]-F.dm[j]));}
+   for(let j=0;j<B;j++)maxAverageError=Math.max(maxAverageError,Math.abs(C[j]-F.dc[j]));
+   if(u.c){const z=combine(u.m,u.c);for(let j=0;j<S;j++)maxValueError=Math.max(maxValueError,Math.abs(z[j]-V[j]));}
+   field(u.m,t,null,pj);const G0=generator(V,t,false,null,null,null,eta,riskScale),Fp=generator(V,t,false,null,null,pj,eta,riskScale);
+   for(let j=0;j<S;j++)maxGap=Math.max(maxGap,G0[j]-Fp[j]);
+   for(let j=0;j<pi.length;j++)if(Number.isFinite(pi[j])){quoteCount++;if(Math.abs(pi[j]-pj[j])<1e-10)quoteMatch++;else if(Math.abs(G0[j>>1]-Fp[j>>1])<1e-10)tieQuoteMismatch++;}
+   if([0,.5,.6,.65,.7,.9,1].some(x=>Math.abs(x-t)<1e-10)){const b=bi(0,n>>1);sample.push({t,marginals:Array.from(u.m.slice(b*E,b*E+E)),quotes:[-2,0,2].map(q=>[pj[2*idx(0,n>>1,q+5)],pj[2*idx(0,n>>1,q+5)+1]])});}
+  }
+  // Cooperative off-diagonal test: increase one edge at a time on
+  // representative states, check all other edge derivatives.
+  let monotone=null;
+  if(checkMonotone){
+   let min=Infinity,neg=0,checked=0;
+   for(const i of [0,Math.round(.65*nt),nt]){
+    const u=edgeSnaps[i].m,t=i*dt,F=field(u,t).dm;
+    for(let j=0;j<N;j+=Math.max(1,Math.floor(N/40))){
+     const z=u.slice();z[j]+=1e-5;const G=field(z,t).dm;
+     for(let k=0;k<N;k++)if(k!==j){const a=(G[k]-F[k])/1e-5;min=Math.min(min,a);if(a<-1e-8)neg++;checked++;}
+    }
+   }monotone={minOffDiagonalDifferenceQuotient:min,negativeCount:neg,checked};
+  }
+  // Approximate marginal by discrete inventory polynomials only (no
+  // training). Orthogonal projection is applied to every stage, with
+  // parity across reflected p/edge indices preserved automatically.
+  const pol=[];
+  for(let d=0;d<E;d++){const v=Float64Array.from({length:E},(_,e)=>((e-(E-1)/2)/((E-1)/2))**d);for(let pass=0;pass<2;pass++)for(const u of pol){let a=0;for(let e=0;e<E;e++)a+=v[e]*u[e];for(let e=0;e<E;e++)v[e]-=a*u[e];}const a=Math.hypot(...v);pol.push(Float64Array.from(v,x=>x/a));}
+  const reduced=[];
+  for(const degree of orders){
+   if(!Number.isInteger(degree)||degree<1||degree>=E)throw Error("Invalid marginal polynomial degree");
+   function project(u){const z=new Float64Array(N);for(let b=0;b<B;b++)for(let d=0;d<=degree;d++){let a=0;for(let e=0;e<E;e++)a+=pol[d][e]*u[b*E+e];for(let e=0;e<E;e++)z[b*E+e]+=a*pol[d][e];}return z;}
+   let u=m0.slice(),count=0,match=0,within=0,err=0,gap=0,avgGap=0,gapCount=0;const tic=Date.now();
+   const paths=Array(nt+1);paths[nt]=u;
+   for(let i=nt-1;i>=0;i--){
+    if(spectral){const t=(i+.5)*dt,W=prop(u,E),F=project(field(W,t).dm),Z=project(field(plus(W,F,dt/2),t).dm);u=prop(plus(W,Z,dt),E);}
+    else u=plus(u,project(field(u,i*dt).dm),dt);
+    paths[i]=u;
+   }
+   const elapsed=(Date.now()-tic)/1000;
+   for(let i=0;i<=nt;i+=Math.max(1,Math.floor(nt/20))){
+    const a=paths[i],b=edgeSnaps[i].m,t=i*dt,pi=new Float64Array(S*2),pj=new Float64Array(S*2);field(a,t,null,pj);field(b,t,null,pi);
+    for(let j=0;j<N;j++)err=Math.max(err,Math.abs(a[j]-b[j]));
+    for(let j=0;j<pi.length;j++)if(Number.isFinite(pi[j])){const d=Math.abs(pi[j]-pj[j]);count++;if(d<1e-10)match++;if(d<=step+1e-10)within++;}
+    if(validate){const V=refSnaps[i],G=generator(V,t,false,null,null,null,eta,riskScale),F=generator(V,t,false,null,null,pj,eta,riskScale);for(let j=0;j<S;j++){const g=Math.max(0,G[j]-F[j]);gap=Math.max(gap,g);avgGap+=g;gapCount++;}}
+   }
+   let policy=null;
+   if(validate){
+    let w=terminal.slice(),bound=0;
+    for(let i=nt-1;i>=0;i--){const pi=new Float64Array(S*2);
+     if(spectral){const t=(i+.5)*dt,M=Float64Array.from(paths[i],(v,j)=>(v+paths[i+1][j])/2);field(M,t,null,pi);const W=new Float64Array(S);addP(W,P,w,1);const U=midpoint(W,t,dt,(v,t)=>generator(v,t,false,null,null,pi,eta,riskScale));w=new Float64Array(S);addP(w,P,U,1);}
+     else{field(paths[i+1],i*dt,null,pi);const G=generator(w,i*dt,true,null,null,null,eta,riskScale),F=generator(w,i*dt,true,null,null,pi,eta,riskScale);let g=0;for(let j=0;j<S;j++)g=Math.max(g,G[j]-F[j]);bound+=dt*g;w=plus(w,F,dt);}
+    }const k=idx(0,n>>1,5);policy={value:w[k],difference:w[k]-v[k],certifiedGap:spectral?null:bound};
+   }
+   reduced.push({degree,coefficients:B*(degree+1),seconds:elapsed,maxEdgeError:err,quoteMatch:match/count,withinTick:within/count,maxGap:gap,meanGap:gapCount?avgGap/gapCount:null,policy});
+  }
+  const k=idx(0,n>>1,5);
+  return {n,nt,space,eta,riskScale,states:S,edgeStates:N,averageStates:B,includeAverage,solveSeconds,solveCalls,refSeconds,referenceValue:validate?v[k]:null,reconstructedValue:c?combine(m,c)[k]:null,maxEdgeError,maxValueError,maxFieldError,maxAverageFieldError:maxAverageError,quoteMatch:quoteCount?quoteMatch/quoteCount:null,tieQuoteMismatch,maxGap,monotone,sample,reduced,seconds:(Date.now()-start)/1000};
+ }
+ if(marginalProbe)return marginalExperiment(marginalProbe);
  let V=terminal.slice(),iterations=0,maxIterationDifference=0,maxResidual=0,maxNodeIterations=0; const slabStats=[];
  if(trackSwitches)observePolicy(V,1);
  if(scheme==="event-policy"){V=adaptivePolicy(V);}
@@ -896,6 +1011,6 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
 }
 
 if(typeof process!=="undefined" && process.argv[1]?.endsWith("semi_analytic_benchmark.mjs")){
- const [n,nt,step,mode,slab,iteration,tol,space,L,news,scheme,gapTol,localTol,probe,reduced,galerkin]=process.argv.slice(2);
- console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10,space:space||"linear",L:+L||5,news:news||"linear",scheme:scheme||"mild",gapTol:+gapTol||.002,localTol:+localTol||1e-7,perturbationProbe:probe?JSON.parse(probe):null,reducedProbe:reduced?JSON.parse(reduced):null,galerkinProbe:galerkin?JSON.parse(galerkin):null}),null,2));
+ const [n,nt,step,mode,slab,iteration,tol,space,L,news,scheme,gapTol,localTol,probe,reduced,galerkin,marginal]=process.argv.slice(2);
+ console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10,space:space||"linear",L:+L||5,news:news||"linear",scheme:scheme||"mild",gapTol:+gapTol||.002,localTol:+localTol||1e-7,perturbationProbe:probe?JSON.parse(probe):null,reducedProbe:reduced?JSON.parse(reduced):null,galerkinProbe:galerkin?JSON.parse(galerkin):null,marginalProbe:marginal?JSON.parse(marginal):null}),null,2));
 }
