@@ -230,3 +230,140 @@ Recorded outputs: semi_analytic_spectral_propagators.json,
 semi_analytic_spectral_41.json, semi_analytic_spectral_81.json,
 semi_analytic_spectral_161.json, semi_analytic_spectral_time_81.json,
 and semi_analytic_spectral_domain_81.json.
+
+
+## Spectral news operators and boundary taper
+
+The spectral news implementation extends the same affine-lift sine basis used
+by the diffusion propagator to the two deterministic destinations of each news
+kernel. For x=logit(p), write f(p)=B(p)+sum_m c_m sin(m*pi*(x+L)/(2L))/phi(x),
+where B(p)=(1-p)f(0)+p f(1). At destination y=p_rho^+ or p_rho^-, precompute
+E(y,m)=sin(m*pi*(logit(y)+L)/(2L))/phi(logit(y)) for |logit(y)|<L.
+Outside the domain the pure spectral version sets the residual to zero and
+uses the affine lift, consistent with the diffusion boundary approximation.
+No periodic wrap is used.
+
+Compose E with the inverse nodal-to-coefficient sine transform and the
+affine-lift subtraction to form four fixed nodal evaluation matrices, one
+for each direction and news type. At each generator evaluation, multiply
+these matrices into the relevant regime/inventory slices once. The resulting
+destination values are shared between the no-fill jump operator and the
+inventory-shifted stale-fill increments. Scheduled destinations always use
+regime 1; unscheduled destinations use the current regime. No rates, hazard,
+risk charges, crossing rules or quote candidate sets change. The matrices
+are exact on the finite represented pure spectral space, not on arbitrary
+continuous functions. The current implementation is dense nodal collocation,
+not a fast coefficient-space transform.
+
+Pure spectral evaluation exactly preserves 1 and p and the represented sine
+modes (the diagnostics test the first mode). However, using only the affine
+lift in the tails introduces a fixed finite-domain error. To repair it, the
+hybrid method uses a convex combination of evaluation rows: spectral weight
+a=smoothstep(clamp(L-|logit(y)|,0,1)), with smoothstep(u)=u^2(3-2u), and
+linear interpolation weight 1-a. Thus destinations within |logit(y)|<=L-1
+retain the spectral evaluator and destinations outside the truncated domain
+use positive linear interpolation. Constants and p remain exactly
+reproduced. The hybrid changes the spatial approximation of the news
+operator only, and is not globally monotone because the interior weights
+are still signed. It does not repair the finite-domain diffusion boundary.
+
+Run from the simulation directory:
+```sh
+node semi_analytic_benchmark.mjs 81 100 .005 mild-tick 1 anderson 1e-10 spectral 5 linear
+node semi_analytic_benchmark.mjs 81 100 .005 mild-tick 1 anderson 1e-10 spectral 5 spectral
+node semi_analytic_benchmark.mjs 81 100 .005 mild-tick 1 anderson 1e-10 spectral 5 hybrid
+```
+The final argument selects the news evaluator; the default remains linear.
+Signed news modes reject the uniformized iteration because its positivity
+proof no longer applies. Diagnostics report maximum negative row mass,
+mass/mean errors, quadratic destination errors, first basis-mode error,
+and kernel second-moment errors (the latter are numerical moment tests,
+not changes to the physical running risk charge).
+
+### Independent jump-operator tests
+
+All use L=5 and the same logit-derived grid. For the analytic test
+f(p)=p^2, the exact jump variance is rho^2 p(1-p).
+The following are absolute errors in the *uncontrolled kernel variance*,
+maximized over both kernels and all grid states unless marked central.
+Central means starting p in [.1,.9].
+
+| Nodes | Linear global | Pure spectral global | Hybrid global | Hybrid central |
+|---:|---:|---:|---:|---:|
+| 41 | 6.08595e-4 | 5.40327e-3 | 1.31781e-4 | 1.81325e-5 |
+| 81 | 2.26548e-4 | 6.35072e-3 | 3.93687e-5 | 5.74214e-6 |
+| 161 | 5.37235e-5 | 6.48086e-3 | 1.25883e-5 | 1.59324e-6 |
+
+At 81 nodes and p=.5 the relative errors for the unscheduled and scheduled
+kernels are respectively +4.0275% and +.14895% for linear interpolation,
+versus -.01625% and -.003256% for both spectral variants. At 161 nodes
+the unscheduled relative error falls from +.56888% to -.002066%.
+The hybrid substantially reduces global quadratic test error compared with
+either alternative; pure spectral accuracy in the interior does not cure
+its nonvanishing finite-domain tail bias. The first pure sine basis mode
+is reproduced to within 2.65e-14 over tested grids. This test is not a
+general error bound on the value function.
+
+### Nonlinear HJB comparison
+
+All use 100 intervals, slab=1, action step .005, L=5, spectral diffusion,
+Anderson iteration and tolerance 1e-10. Timings are single runs in the same
+JavaScript environment; for the 81-node comparison the linear and hybrid
+runs are paired, pure spectral ran separately.
+
+| Nodes | News evaluator | Initial value | Seconds | Max initial surface difference vs linear |
+|---:|---|---:|---:|---:|
+| 41 | Linear | .328940235024 | 8.051 | 0 |
+| 41 | Pure spectral | .328903892572 | 10.469 | .00565214 |
+| 41 | Hybrid | .328904028454 | 10.605 | .000215964 |
+| 81 | Linear | .329157040563 | 17.546 | 0 |
+| 81 | Pure spectral | .329147502276 | 28.825 | not measured |
+| 81 | Hybrid | .329147503596 | 28.536 | .0000797306 |
+| 121 | Hybrid | .329045732686 | 52.627 | not measured |
+
+The 41-node pure and hybrid value surfaces differ by .00571920 in sup
+norm even though their initial neutral-inventory midpoint values differ
+by only 1.36e-7. The hybrid and linear midpoint values at 81 nodes differ
+by 9.54e-6, with all 18 sampled quote pairs identical. The hybrid 121-node
+value is not monotone in resolution. Neither agreement with the archived
+Euler result nor the midpoint sequence establishes exponential convergence
+of the full HJB. Fixed domain, action switching, truncation and temporal
+errors remain. Full 161-node HJB hybrid solve has not been run; independent
+operator tests extend to 161 nodes. No out-of-sample policy evaluation has
+been conducted.
+
+### Signed weights and contraction
+
+Let K be the maximum absolute row sum of all news evaluation matrices.
+Rows sum to one, so K=1+2 times the maximum negative row mass.
+For each fixed quote the ordinary continuation contribution is at most
+4A-Lipschitz in sup norm and the news contributions are at most
+(K+1)(lambda_u+h) Lipschitz, including the subtraction of the current
+value. The same bound holds after taking the pointwise supremum. Thus
+the causal implicit Picard map has a sufficient contraction bound
+
+    dt/2 * [4A+(K+1)(lambda_u+h)].
+
+For example, K is about 3.936 at 81 nodes, giving a bound of about .571
+at peak hazard for dt=.01 (less than one). This guarantees local plain
+Picard contraction for that discretization; it does not prove Anderson
+convergence, global stability, or HJB viscosity convergence. All measured
+hybrid solves had residuals below 1e-10. The signed spectral evaluation
+weights cannot be treated as transition probabilities or used directly
+as a Monte Carlo sampler.
+
+Precomputing matrices removes repeated basis evaluations, but their
+dense application costs O(N_p^2 N_q) per generator evaluation rather
+than O(N_p N_q) for the linear interpolant. The measured 81-node runtime
+increases by 63%, so the present implementation is an accuracy experiment,
+not a speedup. A promising next step is fast nonuniform sine evaluation
+(e.g. NUFFT) or a local high-order monotone/limited interpolant as an
+accuracy-cost comparator. A fast DST for diffusion alone does not remove
+the dense news cost. Joint domain/spacing refinement and policy evaluation
+remain necessary.
+
+Recorded results: semi_analytic_spectral_news_diagnostics.json,
+semi_analytic_spectral_news_hybrid_diagnostics.json,
+semi_analytic_spectral_news_41.json, semi_analytic_spectral_news_41_hybrid.json,
+semi_analytic_spectral_news_81.json, semi_analytic_spectral_news_81_pure.json,
+and semi_analytic_spectral_news_121_hybrid.json.
