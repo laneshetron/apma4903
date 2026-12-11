@@ -1,0 +1,200 @@
+[
+  {
+    "n": 41,
+    "nt": 100,
+    "space": "spectral",
+    "L": 5,
+    "news": "linear",
+    "diagnostic": {
+      "semigroupError": 4.981715859058919e-14,
+      "massError": 6.661338147750939e-16,
+      "meanError": 5.551115123125783e-16,
+      "negativeMass": 0.0387116900724462,
+      "midpointVariance": 0.00022437225784749382,
+      "exactVariance": 0.00022479780304096586,
+      "relativeVarianceError": -0.0018930131332044464,
+      "centerSpacing": 0.06217650088579807
+    },
+    "newsDiagnostic": {
+      "massError": 0,
+      "meanError": 1.1102230246251565e-16,
+      "negativeMass": 0,
+      "maxQuadraticError": 0.0009653874466010182,
+      "maxCentralQuadraticError": 0.0009624880351580267,
+      "maxBasisError": 0.009267648416126824,
+      "maxKernelVarianceError": 0.0006085946916275422,
+      "maxCentralKernelVarianceError": 0.0006085946916275422,
+      "midpointVarianceErrors": [
+        0.1081946118448964,
+        0.008273570781634376
+      ],
+      "tailRows": 4
+    },
+    "seconds": 0.016
+  },
+  {
+    "n": 41,
+    "nt": 100,
+    "space": "spectral",
+    "L": 5,
+    "news": "spectral",
+    "diagnostic": {
+      "semigroupError": 4.981715859058919e-14,
+      "massError": 6.661338147750939e-16,
+      "meanError": 5.551115123125783e-16,
+      "negativeMass": 0.0387116900724462,
+      "midpointVariance": 0.00022437225784749382,
+      "exactVariance": 0.00022479780304096586,
+      "relativeVarianceError": -0.0018930131332044464,
+      "centerSpacing": 0.06217650088579807
+    },
+    "newsDiagnostic": {
+      "massError": 1.1102230246251565e-15,
+      "meanError": 5.551115123125783e-16,
+      "negativeMass": 1.2521152358597998,
+      "maxQuadraticError": 0.0054632930882046035,
+      "maxCentralQuadraticError": 0.000021243229256777407,
+      "maxBasisError": 4.440892098500626e-15,
+      "maxKernelVarianceError": 0.0054032673779330735,
+      "maxCentralKernelVarianceError": 0.00001813249176092638,
+      "midpointVarianceErrors": [
+        0.0004085221575131051,
+        -0.0001990213644562644
+      ],
+      "tailRows": 4
+    },
+    "seconds": 0.021
+  },
+  {
+    "n": 81,
+    "nt": 100,
+    "space": "spectral",
+    "L": 5,
+    "news": "linear",
+    "diagnostic": {
+      "semigroupError": 7.806239421214692e-14,
+      "massError": 7.771561172376096e-16,
+      "meanError": 7.771561172376096e-16,
+      "negativeMass": 0.06333261510127729,
+      "midpointVariance": 0.00022470673115354556,
+      "exactVariance": 0.00022479780304096586,
+      "relativeVarianceError": -0.00040512801365633067,
+      "centerSpacing": 0.03120937337375629
+    },
+    "newsDiagnostic": {
+      "massError": 0,
+      "meanError": 1.1102230246251565e-16,
+      "negativeMass": 0,
+      "maxQuadraticError": 0.00024262583500009316,
+      "maxCentralQuadraticError": 0.00023657556577963423,
+      "maxBasisError": 0.0057876344639497855,
+      "maxKernelVarianceError": 0.0002265476288619752,
+      "maxCentralKernelVarianceError": 0.0002265476288619752,
+      "midpointVarianceErrors": [
+        0.040275134019906705,
+        0.0014895493966040618
+      ],
+      "tailRows": 12
+    },
+    "seconds": 0.072
+  },
+  {
+    "n": 81,
+    "nt": 100,
+    "space": "spectral",
+    "L": 5,
+    "news": "spectral",
+    "diagnostic": {
+      "semigroupError": 7.806239421214692e-14,
+      "massError": 7.771561172376096e-16,
+      "meanError": 7.771561172376096e-16,
+      "negativeMass": 0.06333261510127729,
+      "midpointVariance": 0.00022470673115354556,
+      "exactVariance": 0.00022479780304096586,
+      "relativeVarianceError": -0.00040512801365633067,
+      "centerSpacing": 0.03120937337375629
+    },
+    "newsDiagnostic": {
+      "massError": 1.1102230246251565e-15,
+      "meanError": 7.771561172376096e-16,
+      "negativeMass": 1.4680201724556203,
+      "maxQuadraticError": 0.006399173039852022,
+      "maxCentralQuadraticError": 0.000006660696607707628,
+      "maxBasisError": 9.43689570931383e-15,
+      "maxKernelVarianceError": 0.00635072215382527,
+      "maxCentralKernelVarianceError": 0.000005742136572204487,
+      "midpointVarianceErrors": [
+        -0.00016250116142732838,
+        -0.00003255690382975018
+      ],
+      "tailRows": 12
+    },
+    "seconds": 0.133
+  },
+  {
+    "n": 161,
+    "nt": 100,
+    "space": "spectral",
+    "L": 5,
+    "news": "linear",
+    "diagnostic": {
+      "semigroupError": 6.69376595981264e-14,
+      "massError": 1.5543122344752192e-15,
+      "meanError": 9.992007221626409e-16,
+      "negativeMass": 0.002618101535544733,
+      "midpointVariance": 0.00022479630115823657,
+      "exactVariance": 0.00022479780304096586,
+      "relativeVarianceError": -0.0000066810382884918695,
+      "centerSpacing": 0.015619915723015576
+    },
+    "newsDiagnostic": {
+      "massError": 0,
+      "meanError": 1.1102230246251565e-16,
+      "negativeMass": 0,
+      "maxQuadraticError": 0.00006097492467549426,
+      "maxCentralQuadraticError": 0.000059255728992985146,
+      "maxBasisError": 0.0030654245396332645,
+      "maxKernelVarianceError": 0.000053723460301391066,
+      "maxCentralKernelVarianceError": 0.000053723460301391066,
+      "midpointVarianceErrors": [
+        0.005688766799966414,
+        0.0005372663671900924
+      ],
+      "tailRows": 26
+    },
+    "seconds": 0.497
+  },
+  {
+    "n": 161,
+    "nt": 100,
+    "space": "spectral",
+    "L": 5,
+    "news": "spectral",
+    "diagnostic": {
+      "semigroupError": 6.69376595981264e-14,
+      "massError": 1.5543122344752192e-15,
+      "meanError": 9.992007221626409e-16,
+      "negativeMass": 0.002618101535544733,
+      "midpointVariance": 0.00022479630115823657,
+      "exactVariance": 0.00022479780304096586,
+      "relativeVarianceError": -0.0000066810382884918695,
+      "centerSpacing": 0.015619915723015576
+    },
+    "newsDiagnostic": {
+      "massError": 1.7763568394002505e-15,
+      "meanError": 1.2212453270876722e-15,
+      "negativeMass": 1.6940358466117214,
+      "maxQuadraticError": 0.006567700122379283,
+      "maxCentralQuadraticError": 0.0000018435195506052993,
+      "maxBasisError": 2.6423307986078726e-14,
+      "maxKernelVarianceError": 0.006480856327599106,
+      "maxCentralKernelVarianceError": 0.0000015932357060460811,
+      "midpointVarianceErrors": [
+        -0.000020663631340887987,
+        0.000012843897945202798
+      ],
+      "tailRows": 26
+    },
+    "seconds": 0.927
+  }
+]
