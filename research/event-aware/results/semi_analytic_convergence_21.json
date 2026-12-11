@@ -1,0 +1,53 @@
+[
+  {
+    "n": 21,
+    "nt": 100,
+    "step": 0.02,
+    "mode": "mild-tick",
+    "slab": 4,
+    "iteration": "picard",
+    "tol": 1e-10,
+    "generatorCalls": 1267,
+    "maxResidual": 1.3626457601167985e-11,
+    "maxNodeIterations": 0,
+    "value": 0.32843121742526926,
+    "seconds": 10.145,
+    "iterations": 284,
+    "maxIterationDifference": 9.906583886554188e-11,
+    "maxSurfaceDiff": 0
+  },
+  {
+    "n": 21,
+    "nt": 100,
+    "step": 0.02,
+    "mode": "mild-tick",
+    "slab": 4,
+    "iteration": "causal",
+    "tol": 1e-10,
+    "generatorCalls": 809,
+    "maxResidual": 9.41723071051781e-11,
+    "maxNodeIterations": 10,
+    "value": 0.3284312174261214,
+    "seconds": 6.03,
+    "iterations": 778,
+    "maxIterationDifference": 9.41723071051781e-11,
+    "maxSurfaceDiff": 1.2870399190845205e-11
+  },
+  {
+    "n": 21,
+    "nt": 100,
+    "step": 0.02,
+    "mode": "mild-tick",
+    "slab": 4,
+    "iteration": "anderson",
+    "tol": 1e-10,
+    "generatorCalls": 705,
+    "maxResidual": 9.673704025325858e-11,
+    "maxNodeIterations": 8,
+    "value": 0.3284312174248853,
+    "seconds": 5.45,
+    "iterations": 674,
+    "maxIterationDifference": 9.673704025325858e-11,
+    "maxSurfaceDiff": 1.3518131058987137e-11
+  }
+]

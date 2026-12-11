@@ -1,0 +1,50 @@
+[
+  {
+    "n": 41,
+    "nt": 100,
+    "step": 0.01,
+    "mode": "mild-tick",
+    "slab": 1,
+    "iteration": "anderson",
+    "tol": 1e-10,
+    "generatorCalls": 776,
+    "maxResidual": 9.993812721820206e-11,
+    "maxNodeIterations": 8,
+    "value": 0.3294382246267169,
+    "seconds": 11.964,
+    "iterations": 670,
+    "maxIterationDifference": 9.993812721820206e-11
+  },
+  {
+    "n": 41,
+    "nt": 100,
+    "step": 0.01,
+    "mode": "mild-tick",
+    "slab": 10,
+    "iteration": "anderson",
+    "tol": 1e-10,
+    "generatorCalls": 686,
+    "maxResidual": 9.98505757243695e-11,
+    "maxNodeIterations": 8,
+    "value": 0.32878982313113564,
+    "seconds": 10.896,
+    "iterations": 670,
+    "maxIterationDifference": 9.98505757243695e-11
+  },
+  {
+    "n": 41,
+    "nt": 100,
+    "step": 0.01,
+    "mode": "mild-tick",
+    "slab": 20,
+    "iteration": "anderson",
+    "tol": 1e-10,
+    "generatorCalls": 681,
+    "maxResidual": 9.98505757243695e-11,
+    "maxNodeIterations": 8,
+    "value": 0.3287535220936531,
+    "seconds": 11.596,
+    "iterations": 670,
+    "maxIterationDifference": 9.98505757243695e-11
+  }
+]

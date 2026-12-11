@@ -1,0 +1,16 @@
+{
+  "n": 41,
+  "nt": 100,
+  "step": 0.01,
+  "mode": "mild-tick",
+  "slab": 4,
+  "iteration": "uniformized",
+  "tol": 1e-10,
+  "generatorCalls": 961,
+  "maxResidual": 9.254817745496524e-11,
+  "maxNodeIterations": 11,
+  "value": 0.32889639051730374,
+  "seconds": 14.965,
+  "iterations": 930,
+  "maxIterationDifference": 9.254817745496524e-11
+}
