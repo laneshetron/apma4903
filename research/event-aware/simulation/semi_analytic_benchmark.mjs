@@ -1,10 +1,11 @@
-// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L]
+// Run: node semi_analytic_benchmark.mjs <np> <nt> <action_step> <mode> [slab] [iteration] [tol] [space] [L] [news]
 // Modes: scan/tick (Euler), mild-tick/mild-continuous (Duhamel).
 // Standalone implementation. No dependencies.
-function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,diagnosticsOnly=false}={}){
+function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",tol=1e-10,space="linear",L=5,news="linear",diagnosticsOnly=false}={}){
  if(!Number.isInteger(n)||n<3||n%2!==1||!Number.isInteger(nt)||nt<1||!Number.isInteger(slab)||slab<1||!(step>0)||Math.abs(.3/step-Math.round(.3/step))>1e-9||!["scan","tick","mild-tick","mild-continuous"].includes(mode))throw Error("Use odd np >=3, positive integer nt/slab, action step dividing .30, and a supported mode");
  if(!["picard","causal","anderson","uniformized"].includes(iteration)||!(tol>0))throw Error("Invalid iteration or tolerance");
  if(!["linear","logit-linear","spectral"].includes(space)||!(L>0)||!Number.isFinite(L)||(!mode.startsWith("mild")&&space!=="linear"))throw Error("Invalid spatial method or logit half-width");
+ if(!["linear","spectral"].includes(news)||(news==="spectral"&&(space!=="spectral"||iteration==="uniformized")))throw Error("Spectral news requires spectral space and non-uniformized iteration (signed interpolation weights)");
  const A=12,k=20,D=.3,alpha=.6,gamma=.3,gammaT=.02,lambda=.3,rhos=[.15,.5],mass=Math.log(10),Q=11,S=2*n*Q,dp=1/(n-1),dt=1/nt;
  const logistic=x=>1/(1+Math.exp(-x));
  const p=Array.from({length:n},(_,i)=>space==="linear"?i*dp:i===0?0:i===n-1?1:logistic(-L+2*L*i/(n-1))),idx=(s,i,q)=>(s*n+i)*Q+q,vars=p.map(x=>(alpha*x*(1-x))**2);
@@ -69,15 +70,17 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
  function generator(V,t,diff=false,quotes=null,limits=null){
   generatorCalls++;
   let out=new Float64Array(S),h=hazard(t);
+  const J=news==="spectral"?applyNews(V):null;
+  const get=(s,j,i,side,q)=>J?J[j][side][idx(s,i,q)]:interp(V,s,j,i,side,q);
   for(let s=0;s<2;s++)for(let i=0;i<n;i++){
    const x=p[i],hs=s===0?h:0,variance=vars[i]+(lambda*rhos[0]**2+hs*rhos[1]**2)*x*(1-x);
    for(let q=0;q<Q;q++){
-    const j=idx(s,i,q),v=V[j],u0=interp(V,s,0,i,0,q),u1=interp(V,s,0,i,1,q),e0=interp(V,1,1,i,0,q),e1=interp(V,1,1,i,1,q);
+    const j=idx(s,i,q),v=V[j],u0=get(s,0,i,0,q),u1=get(s,0,i,1,q),e0=get(1,1,i,0,q),e1=get(1,1,i,1,q);
     let a=-gamma*variance*(q-5)**2+lambda*((1-x)*u0+x*u1-v)+hs*((1-x)*e0+x*e1-v);
     if(diff&&i>0&&i<n-1)a+=.5*vars[i]/(dp*dp)*(V[j-Q]-2*v+V[j+Q]);
     for(let side=0;side<2;side++){
      const sign=side===0?1:-1,qq=q+sign;if(qq<0||qq>=Q){if(quotes)quotes[j*2+side]=NaN;continue;}
-     const d=V[j+sign]-v,g0=interp(V,s,0,i,side,qq)-(side===0?u0:u1),g1=interp(V,1,1,i,side,qq)-(side===0?e0:e1),w=side===0?1-x:x;
+     const d=V[j+sign]-v,g0=get(s,0,i,side,qq)-(side===0?u0:u1),g1=get(1,1,i,side,qq)-(side===0?e0:e1),w=side===0?1-x:x;
      let [b,y,limit]=opt(rows[i][side],d,g0,g1,lambda*w,hs*w,how);a+=b;if(quotes)quotes[j*2+side]=y;if(limits)limits[j*2+side]=limit;
     }out[j]=a;
    }
@@ -107,6 +110,64 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
  // at x=+-L. Interior DST-I collocation is exact for the retained modes.
  const phi=p.map((_,i)=>Math.cosh((-L+2*L*i/(n-1))/2));
  const basis=space==="spectral"?Array.from({length:n},(_,i)=>Array.from({length:n-2},(_,m)=>Math.sin(Math.PI*i*(m+1)/(n-1)))):null;
+ // Evaluate the harmonic-lift sine interpolant at each deterministic news
+ // destination. Outside the truncated logit domain use the affine lift,
+ // consistently with the imposed zero residual at +-L. No periodic wrap.
+ function spectralEvaluation(y){
+  const w=new Float64Array(n);w[0]=1-y;w[n-1]=y;
+  if(y===0||y===1)return w;
+  const x=Math.log(y/(1-y));if(Math.abs(x)>=L)return w;
+  const angle=Math.PI*(x+L)/(2*L),ph=Math.cosh(x/2);
+  const ys=Array.from({length:n-2},(_,m)=>Math.sin((m+1)*angle));
+  for(let j=1;j<n-1;j++){
+   let v=0;for(let m=0;m<n-2;m++)v+=ys[m]*basis[j][m];
+   v*=2/(n-1)*phi[j]/ph;w[j]=v;w[0]-=v*(1-p[j]);w[n-1]-=v*p[j];
+  }
+  return w;
+ }
+ const destinations=rhos.map(r=>[p.map(x=>(1-r)*x),p.map(x=>x+r*(1-x))]);
+ const newsMatrices=news==="spectral"?destinations.map(sides=>sides.map(ys=>ys.map(spectralEvaluation))):null;
+ function applyNews(V){
+  // Compute each destination for each needed regime/inventory only once;
+  // reuse it for the no-fill continuation and the two shifted inventories.
+  return newsMatrices.map((sides,kind)=>sides.map(rows=>{
+   const out=new Float64Array(S);
+   for(let s=kind===1?1:0;s<2;s++)for(let i=0;i<n;i++){
+    const b=idx(s,i,0),w=rows[i];
+    for(let j=0;j<n;j++){const a=idx(s,j,0),v=w[j];if(v===0)continue;
+     for(let q=0;q<Q;q++)out[b+q]+=v*V[a+q];
+    }
+   }return out;
+  }));
+ }
+ function newsDiagnostics(){
+  let massError=0,meanError=0,negativeMass=0,maxQuadraticError=0,maxCentralQuadraticError=0,maxBasisError=0,maxCentralKernelVarianceError=0,maxKernelVarianceError=0,tailRows=0;
+  const mid=n>>1,midpointVarianceErrors=[];
+  for(let k=0;k<2;k++){
+   const second=[new Float64Array(n),new Float64Array(n)];
+   for(let side=0;side<2;side++)for(let i=0;i<n;i++){
+    const y=destinations[k][side][i],x=Math.log(y/(1-y));
+    if(y>0&&y<1&&Math.abs(x)>=L)tailRows++;
+    let w;if(newsMatrices)w=newsMatrices[k][side][i];else{w=new Float64Array(n);const [lo,a]=kernels[k][i][side];w[lo]=1-a;w[lo+1]=a;}
+    let mass=0,mean=0,neg=0,sq=0,mode1=0;
+    for(let j=0;j<n;j++){mass+=w[j];mean+=w[j]*p[j];neg+=Math.max(0,-w[j]);sq+=w[j]*p[j]**2;
+     if(j>0&&j<n-1&&basis)mode1+=w[j]*basis[j][0]/phi[j];
+    }
+    massError=Math.max(massError,Math.abs(mass-1));meanError=Math.max(meanError,Math.abs(mean-y));negativeMass=Math.max(negativeMass,neg);
+    const err=Math.abs(sq-y*y);maxQuadraticError=Math.max(maxQuadraticError,err);
+    if(p[i]>=.1&&p[i]<=.9)maxCentralQuadraticError=Math.max(maxCentralQuadraticError,err);
+    if(basis){const exact=Math.abs(x)<L?Math.sin(Math.PI*(x+L)/(2*L))/Math.cosh(x/2):0;maxBasisError=Math.max(maxBasisError,Math.abs(mode1-exact));}
+    second[side][i]=sq;
+   }
+   for(let i=0;i<n;i++){
+    const exact=rhos[k]**2*p[i]*(1-p[i]),estimate=(1-p[i])*second[0][i]+p[i]*second[1][i]-p[i]**2;
+    const err=Math.abs(estimate-exact);maxKernelVarianceError=Math.max(maxKernelVarianceError,err);
+    if(p[i]>=.1&&p[i]<=.9)maxCentralKernelVarianceError=Math.max(maxCentralKernelVarianceError,err);
+    if(i===mid)midpointVarianceErrors.push((estimate-exact)/exact);
+   }
+  }
+  return {massError,meanError,negativeMass,maxQuadraticError,maxCentralQuadraticError,maxBasisError:basis?maxBasisError:null,maxKernelVarianceError,maxCentralKernelVarianceError,midpointVarianceErrors,tailRows};
+ }
  function spectralPropagator(t){
   if(!t)return null;
   const decay=Array.from({length:n-2},(_,m)=>Math.exp(-.5*alpha*alpha*t*((Math.PI*(m+1)/(2*L))**2+.25)));
@@ -148,8 +209,8 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
   varianceError=(approx-x*x)/(second-x*x)-1;
   return {semigroupError,massError,meanError,negativeMass,midpointVariance:approx-x*x,exactVariance:second-x*x,relativeVarianceError:varianceError,centerSpacing:p[mid+1]-p[mid]};
  }
- const diagnostic=propagatorDiagnostics();
- if(diagnosticsOnly)return {n,nt,space,L,diagnostic,seconds:(Date.now()-start)/1000};
+ const diagnostic=propagatorDiagnostics(),newsDiagnostic=newsDiagnostics();
+ if(diagnosticsOnly)return {n,nt,space,L,news,diagnostic,newsDiagnostic,seconds:(Date.now()-start)/1000};
  function addP(dest,mat,V,scale){
   if(!mat){for(let j=0;j<S;j++)dest[j]+=scale*V[j];return;}
   for(let s=0;s<2;s++)for(let i=0;i<n;i++){let b=idx(s,i,0);for(const [j,w] of mat[i]){let a=idx(s,j,0),r=scale*w;for(let q=0;q<Q;q++)dest[b+q]+=r*V[a+q];}}
@@ -218,10 +279,10 @@ function benchmark({n=41,nt=2000,step=.01,mode="scan",slab=4,iteration="picard",
    V=cur[slab];
   }
  }
- return {n,nt,step,mode,slab,iteration,tol,space,L,diagnostic,generatorCalls,maxResidual,maxNodeIterations,slabStats,value:V[idx(0,n>>1,5)],seconds:(Date.now()-start)/1000,iterations,maxIterationDifference,slices:snap.sort((a,b)=>a.t-b.t),initialSurface:Array.from(V)};
+ return {n,nt,step,mode,slab,iteration,tol,space,L,news,diagnostic,newsDiagnostic,generatorCalls,maxResidual,maxNodeIterations,slabStats,value:V[idx(0,n>>1,5)],seconds:(Date.now()-start)/1000,iterations,maxIterationDifference,slices:snap.sort((a,b)=>a.t-b.t),initialSurface:Array.from(V)};
 }
 
 if(typeof process!=="undefined" && process.argv[1]?.endsWith("semi_analytic_benchmark.mjs")){
- const [n,nt,step,mode,slab,iteration,tol,space,L]=process.argv.slice(2);
- console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10,space:space||"linear",L:+L||5}),null,2));
+ const [n,nt,step,mode,slab,iteration,tol,space,L,news]=process.argv.slice(2);
+ console.log(JSON.stringify(benchmark({n:+n||41,nt:+nt||2000,step:+step||.01,mode:mode||"scan",slab:+slab||4,iteration:iteration||"picard",tol:+tol||1e-10,space:space||"linear",L:+L||5,news:news||"linear"}),null,2));
 }
