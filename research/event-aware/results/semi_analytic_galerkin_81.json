@@ -1,0 +1,88 @@
+{
+  "n": 81,
+  "nt": 100,
+  "step": 0.005,
+  "L": 5,
+  "space": "spectral",
+  "eta": 1,
+  "riskScale": 1,
+  "referenceSeconds": 5.813,
+  "seconds": 60.553,
+  "results": [
+    {
+      "pModes": 24,
+      "qDegree": 6,
+      "activeCoefficients": 182,
+      "rawStates": 1782,
+      "solveSeconds": 6.444,
+      "solveCalls": 200,
+      "value": 0.3278968215270067,
+      "referenceValue": 0.329168267612951,
+      "initialMax": 0.001790044653464412,
+      "rmse": 0.0005645866079058308,
+      "maxError": 0.00305855121312755,
+      "quoteMatchRate": 0.9737037037037037,
+      "withinTickRate": 0.9995679012345678,
+      "meanHamiltonianGap": 0.000007557920749249555,
+      "maxHamiltonianGap": 0.022894357406281034,
+      "defectSum": 0.03840116751511265,
+      "maxDefect": 0.0008183773028143382,
+      "certifiedDiscreteBound": null,
+      "policy": {
+        "value": 0.3291420040039341,
+        "difference": -0.00002626360901686331,
+        "maxSurfaceDifference": 0.00002626360901686331
+      }
+    },
+    {
+      "pModes": 32,
+      "qDegree": 8,
+      "activeCoefficients": 306,
+      "rawStates": 1782,
+      "solveSeconds": 7.138,
+      "solveCalls": 200,
+      "value": 0.3287297929850165,
+      "referenceValue": 0.329168267612951,
+      "initialMax": 0.0008000488931159955,
+      "rmse": 0.00024093271350984904,
+      "maxError": 0.0014595048817840628,
+      "quoteMatchRate": 0.9934567901234568,
+      "withinTickRate": 0.9999382716049383,
+      "meanHamiltonianGap": 3.890193668198406e-7,
+      "maxHamiltonianGap": 0.00017399059755363044,
+      "defectSum": 0.02626143318732367,
+      "maxDefect": 0.000707022239905708,
+      "certifiedDiscreteBound": null,
+      "policy": {
+        "value": 0.3291669428668606,
+        "difference": -0.0000013247460903809127,
+        "maxSurfaceDifference": 0.000004640440288694592
+      }
+    },
+    {
+      "pModes": 48,
+      "qDegree": 10,
+      "activeCoefficients": 550,
+      "rawStates": 1782,
+      "solveSeconds": 8.158,
+      "solveCalls": 200,
+      "value": 0.32905757575255745,
+      "referenceValue": 0.329168267612951,
+      "initialMax": 0.00016163578284200675,
+      "rmse": 0.00007632198516913102,
+      "maxError": 0.0007869011758857014,
+      "quoteMatchRate": 0.9987654320987654,
+      "withinTickRate": 1,
+      "meanHamiltonianGap": 9.336711376816619e-9,
+      "maxHamiltonianGap": 0.000020970436386991143,
+      "defectSum": 0.011251023917215134,
+      "maxDefect": 0.00032602179367335893,
+      "certifiedDiscreteBound": null,
+      "policy": {
+        "value": 0.32916831020708187,
+        "difference": 4.259413088902875e-8,
+        "maxSurfaceDifference": 1.4794117003669172e-7
+      }
+    }
+  ]
+}
